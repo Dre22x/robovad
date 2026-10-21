@@ -1,0 +1,31 @@
+# Dataset: large, and its license (CC BY-NC-ND) forbids redistributing it
+data/
+
+# Experiment outputs (checkpoints, metrics, plots): regenerated from configs + code
+runs/
+
+# Pre-proposal exploration by Claude, kept for reference, not part of the project
+exploration_pre_proposal/
+
+# Python environment and caches
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.ipynb_checkpoints/
+
+# macOS
+.DS_Store
+
+# LaTeX build artifacts and preview images in proposal/
+proposal/*.aux
+proposal/*.log
+proposal/*.out
+proposal/*.bbl
+proposal/*.blg
+proposal/*.fls
+proposal/*.fdb_latexmk
+proposal/*.synctex.gz
+proposal/page-*.png
+proposal/*.before_*
+proposal/*.tmp
