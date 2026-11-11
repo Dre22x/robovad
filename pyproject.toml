@@ -16,7 +16,11 @@ dependencies = [
     "matplotlib",
     "pyyaml",
     "tqdm",
+    "av",
 ]
+
+[project.optional-dependencies]
+notebooks = ["jupyterlab", "ipykernel", "nbstripout"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

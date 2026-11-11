@@ -23,9 +23,14 @@ models never saw.
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
-pip install -e .
+pip install -e ".[notebooks]"
+nbstripout --install --attributes .gitattributes
 pip freeze > requirements.lock.txt
 python scripts/check_env.py
 ```
 
 `requirements.lock.txt` records the exact versions installed, so results can be reproduced later.
+
+`nbstripout` strips notebook outputs when they are staged, so rendered dataset frames (which the license
+forbids redistributing) never reach git. Its filter lives in `.git/config`, so rerun the install line in
+every fresh clone.

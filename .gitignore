@@ -29,3 +29,20 @@ proposal/*.synctex.gz
 proposal/page-*.png
 proposal/*.before_*
 proposal/*.tmp
+
+# Local notes for Claude Code, not part of the project
+CLAUDE.md
+
+# Personal working notes (copy of the Claude Docs open-questions doc)
+open_questions.md
+
+# LaTeX build artifacts in milestone/
+milestone/*.aux
+milestone/*.log
+milestone/*.out
+milestone/*.bbl
+milestone/*.blg
+milestone/*.fls
+milestone/*.fdb_latexmk
+milestone/*.synctex.gz
+milestone/*.tmp
