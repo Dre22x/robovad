@@ -46,3 +46,6 @@ milestone/*.fls
 milestone/*.fdb_latexmk
 milestone/*.synctex.gz
 milestone/*.tmp
+
+# Local copy of the Claude Docs plan (the doc is the source of truth)
+PLAN.md
