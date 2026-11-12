@@ -14,6 +14,7 @@ from pathlib import Path
 import av
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 
 DATA_ROOT = Path(__file__).resolve().parents[2] / "data" / "RoboVAD"
 
@@ -56,6 +57,11 @@ def load_annotations(root: Path = DATA_ROOT) -> pd.DataFrame:
 def load_eval(population: str, root: Path = DATA_ROOT) -> pd.DataFrame:
     """Scored frame ranges for one evaluation population."""
     return pd.read_csv(root / "evaluation" / f"{population}.csv")
+
+
+def episode_length(episode_name: str, root: Path = DATA_ROOT) -> int:
+    """Number of frames in an episode, read from the parquet footer without loading the data."""
+    return pq.read_metadata(root / "proprioception" / f"{episode_name}.parquet").num_rows
 
 
 def load_proprio(episode_name: str, root: Path = DATA_ROOT) -> dict[str, np.ndarray]:
