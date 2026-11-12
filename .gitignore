@@ -49,3 +49,6 @@ milestone/*.tmp
 
 # Local copy of the Claude Docs plan (the doc is the source of truth)
 PLAN.md
+
+# Video features derived from the dataset (the license forbids redistribution)
+features/

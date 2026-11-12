@@ -17,6 +17,7 @@ dependencies = [
     "pyyaml",
     "tqdm",
     "av",
+    "transformers",
 ]
 
 [project.optional-dependencies]
