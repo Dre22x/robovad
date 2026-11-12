@@ -96,6 +96,20 @@ def _episode_ranges(episode: str, intervals: pd.DataFrame, positive: set[str]) -
     return ranges
 
 
+def frame_labels(ranges: pd.DataFrame) -> dict[str, np.ndarray]:
+    """Per included episode, every frame's label: 1 or 0 where scored, -1 where the rule leaves it out.
+
+    Training uses these so that models learn from exactly the labels they are evaluated on.
+    """
+    labels = {}
+    for episode, episode_ranges in ranges.groupby("episode_name", sort=False):
+        episode_labels = np.full(rd.episode_length(episode), -1, dtype=np.int8)
+        for row in episode_ranges.itertuples():
+            episode_labels[row.start_frame:row.end_frame_exclusive] = row.label
+        labels[episode] = episode_labels
+    return labels
+
+
 def official_ranges(population: str) -> pd.DataFrame:
     """The official test ranges for one population, read from data/RoboVAD/evaluation/."""
     return rd.load_eval(population)[RANGE_COLUMNS]

@@ -1,0 +1,10 @@
+name: mlp_state_action
+inputs: state_action
+window: 30
+hidden: [128, 64]
+dropout: 0.2
+epochs: 10
+batch_size: 256
+lr: 0.001
+seed: 0
+device: cpu
