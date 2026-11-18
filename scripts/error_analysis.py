@@ -1,7 +1,9 @@
-"""Error analysis for the two joint-signal MLPs on validation: a scores-over-time figure and two tallies.
+"""Error analysis on validation for the two joint-signal MLPs and the raw video probe: a scores-over-time
+figure and two tallies.
 
 Outputs, in runs/<date>_error_analysis/:
     scores_over_time.png   score per frame for chosen episodes, failures shaded, gripper below
+    scores_over_time_milestone.pdf   the same for two episodes, sized for the milestone
     failure_intervals.csv  every validation failure interval and how high each model scored it
     false_alarms.csv       the 20 highest-scoring runs of normal frames, and how close each is to a failure
 
@@ -14,14 +16,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.patches import Patch
-from scipy.special import expit
 
 from robovad import data as rd
 from robovad import evaluate as ev
 
-RUNS = {  # label: run folder, in the reference palette's categorical order
-    "state + action": ("runs/2026-11-11_mlp_state_action", "#2a78d6"),
-    "state only": ("runs/2026-11-11_mlp_state", "#eb6834"),
+RUNS = {  # label: saved validation scores, in the reference palette's categorical order
+    "state + commands": ("runs/2026-11-11_mlp_state_action/val_scores.npz", "#2a78d6"),
+    "state only": ("runs/2026-11-11_mlp_state/val_scores.npz", "#eb6834"),
+    "video probe (raw)": ("runs/2026-11-11_video_probe/val_scores_raw.npz", "#1baf7a"),
 }
 # Three episodes with seen failures (many, several, one) and two whose only failure is object_not_dropped.
 EPISODES = ["h_pickandplace_ep126", "h_pickandplace_ep186", "h_pickandplace_ep266",
@@ -34,11 +36,10 @@ SEEN_FILL, NOT_DROPPED_FILL = "#d9d8d3", "#ecebe7"
 
 
 def load_scores() -> dict[str, dict[str, np.ndarray]]:
-    """Per run, per validation episode, the probability (sigmoid of the saved logit) for each frame."""
-    return {
-        label: {e: expit(s) for e, s in np.load(Path(folder) / "val_scores.npz").items()}
-        for label, (folder, _) in RUNS.items()
-    }
+    """Per run, per validation episode, each frame's saved raw score (logit). Everything here ranks
+    scores, so no squashing is applied: a sigmoid on float32 logits rounds the largest ones to exactly
+    1.0, which ties them and caps how rare a score can appear."""
+    return {label: dict(np.load(path)) for label, (path, _) in RUNS.items()}
 
 
 def interval_table(scores, annotations: pd.DataFrame) -> pd.DataFrame:
@@ -65,6 +66,25 @@ def _normal_scores(scores) -> dict[str, np.ndarray]:
         label: np.concatenate([per_episode[e][l == 0] for e, l in labels.items()])
         for label, per_episode in scores.items()
     }
+
+
+def as_rarity(scores) -> dict[str, dict[str, np.ndarray]]:
+    """Each frame's score as how rare it is among that model's normal validation frames: -log10 of the
+    fraction of normal frames scoring at least as high (1 = top 10%, 2 = top 1%, 3 = top 0.1%).
+
+    Models trained with different losses produce scores on different scales; ranks put them on one
+    scale, and ranks are what AUC measures. The log stretches the top tail, where detection happens,
+    and compresses the bulk of ordinary frames near 0.
+    """
+    rarity = {}
+    for label, normal in _normal_scores(scores).items():
+        normal = np.sort(normal)
+        n = len(normal)
+        rarity[label] = {
+            e: -np.log10(np.maximum(n - np.searchsorted(normal, s, side="left"), 1) / n)
+            for e, s in scores[label].items()
+        }
+    return rarity
 
 
 def false_alarm_table(scores, annotations: pd.DataFrame, top: int = 20) -> pd.DataFrame:
@@ -101,12 +121,18 @@ def _distance_to_failure(episode: str, start: int, end: int, annotations: pd.Dat
     return int(min(gaps))
 
 
-def plot_episodes(scores, annotations: pd.DataFrame, path: Path) -> None:
+def plot_episodes(scores, annotations: pd.DataFrame, path: Path, episodes: list[str] = EPISODES,
+                  runs: list[str] | None = None, width: float = 10, height_per_episode: float = 3.0) -> None:
+    """Scores as rarity among each model's normal frames, for `runs` (default: all) on `episodes`."""
+    rarity = as_rarity(scores)
+    # The rarest possible score is "above every normal frame", 1 / n; leave a little headroom above it.
+    top = np.log10(max(len(normal) for normal in _normal_scores(scores).values())) + 0.15
+    runs = runs or list(RUNS)
     # Per episode: a score panel, a gripper panel sharing its frame axis, and a blank spacer row.
-    fig = plt.figure(figsize=(10, 3.0 * len(EPISODES)))
-    grid = fig.add_gridspec(3 * len(EPISODES), 1, height_ratios=[3, 1, 0.9] * len(EPISODES), hspace=0.12)
+    fig = plt.figure(figsize=(width, height_per_episode * len(episodes)))
+    grid = fig.add_gridspec(3 * len(episodes), 1, height_ratios=[3, 1, 1.5] * len(episodes), hspace=0.12)
     axes = []
-    for i, episode in enumerate(EPISODES):
+    for i, episode in enumerate(episodes):
         score_ax = fig.add_subplot(grid[3 * i])
         grip_ax = fig.add_subplot(grid[3 * i + 1], sharex=score_ax)
         axes += [score_ax, grip_ax]
@@ -115,10 +141,11 @@ def plot_episodes(scores, annotations: pd.DataFrame, path: Path) -> None:
             _shade_failures(ax, intervals)
             _style(ax)
 
-        for label, (_, color) in RUNS.items():
-            score_ax.plot(scores[label][episode], color=color, linewidth=1.5, label=label)
-        score_ax.set_ylim(0, 1.05)
-        score_ax.set_ylabel("score", color=MUTED)
+        for label in runs:
+            score_ax.plot(rarity[label][episode], color=RUNS[label][1], linewidth=1.5, label=label)
+        score_ax.set_ylim(0, top)
+        score_ax.set_yticks([1, 2, 3, 4], ["10%", "1%", "0.1%", "0.01%"])
+        score_ax.set_ylabel("top % of\nnormal", color=MUTED)
         score_ax.set_title(f"{episode}  (T = {rd.episode_length(episode)})", loc="left", fontsize=10, color=TEXT)
         score_ax.tick_params(labelbottom=False)
 
@@ -133,10 +160,10 @@ def plot_episodes(scores, annotations: pd.DataFrame, path: Path) -> None:
         *axes[0].get_legend_handles_labels()[0],
         *axes[1].get_legend_handles_labels()[0],
         Patch(facecolor=SEEN_FILL, label="seen failure (scored as 1)"),
-        Patch(facecolor=NOT_DROPPED_FILL, hatch="///", edgecolor=MUTED, label="object_not_dropped (not in main score)"),
+        Patch(facecolor=NOT_DROPPED_FILL, hatch="///", edgecolor=MUTED, label="object not dropped (not in main score)"),
     ]
     fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, fontsize=9,
-               bbox_to_anchor=(0.5, axes[0].get_position().y1 + 0.01))
+               bbox_to_anchor=(0.5, axes[0].get_position().y1 + 0.3 / fig.get_figheight()))  # clear the title
     fig.savefig(path, dpi=150, bbox_inches="tight")
 
 
@@ -169,6 +196,11 @@ def main() -> None:
     alarms = false_alarm_table(scores, annotations)
     alarms.to_csv(OUT_DIR / "false_alarms.csv", index=False)
     plot_episodes(scores, annotations, OUT_DIR / "scores_over_time.png")
+    # Compact vector version for the milestone: one episode with caught failures, one with only object_not_dropped,
+    # comparing the two inputs (joint signals vs. video).
+    plot_episodes(scores, annotations, OUT_DIR / "scores_over_time_milestone.pdf",
+                  episodes=["h_pickandplace_ep186", "h_pickandplace_ep7"], runs=["state only", "video probe (raw)"],
+                  width=7.5, height_per_episode=1.85)
 
     with pd.option_context("display.width", 200, "display.max_columns", 20):
         print("Failure intervals, lowest percentile first:\n", intervals.to_string(index=False))

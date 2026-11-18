@@ -3,9 +3,10 @@
 Run from the repo root:
     python scripts/train_mlp.py configs/mlp_state_action.yaml --overfit-one-batch   # sanity check first
     python scripts/train_mlp.py configs/mlp_state_action.yaml
+    python scripts/train_mlp.py configs/mlp_state_action.yaml --shift-labels   # leak control
 
-Outputs go to runs/<date>_<config name>/: the config, metrics, the model, and validation scores
-(for error analysis and later paired comparisons).
+Outputs go to runs/<date>_<config name>[_control_shifted]/: the config, metrics, the model, and
+validation scores (for error analysis and later paired comparisons).
 """
 import argparse
 import time
@@ -20,15 +21,17 @@ from robovad import data as rd
 from robovad import evaluate as ev
 from robovad.models import WindowMLP
 from robovad.report import save_run, validation_report
-from robovad.training import TrainConfig, overfit_one_batch, predict, train_classifier
+from robovad.training import TrainConfig, overfit_one_batch, predict, shift_labels, train_classifier
 from robovad.windows import Normalizer, WindowSet, joint_features
 
 
-def build_window_sets(config: TrainConfig) -> tuple[WindowSet, WindowSet, ev.pd.DataFrame]:
-    """Training windows with labels, and validation windows for every validation episode."""
+def build_window_sets(config: TrainConfig, shifted: bool = False) -> tuple[WindowSet, WindowSet, ev.pd.DataFrame]:
+    """Training windows with labels (shifted for the leak control), and validation windows for every
+    validation episode."""
     train_episodes = rd.load_split("train")
     val_episodes = rd.load_split("validation")
     train_ranges = ev.scoring_ranges(train_episodes, ev.SEEN_TYPES, ev.UNSEEN_TYPES)
+    labels = ev.frame_labels(train_ranges)
 
     train_features = {e: joint_features(e, config.inputs) for e in train_episodes}
     val_features = {e: joint_features(e, config.inputs) for e in val_episodes}
@@ -37,7 +40,7 @@ def build_window_sets(config: TrainConfig) -> tuple[WindowSet, WindowSet, ev.pd.
     train_set = WindowSet(
         {e: normalize(f) for e, f in train_features.items()},
         config.window,
-        labels=ev.frame_labels(train_ranges),
+        labels=shift_labels(labels) if shifted else labels,
     )
     val_set = WindowSet({e: normalize(f) for e, f in val_features.items()}, config.window)
     return train_set, val_set, train_ranges
@@ -47,13 +50,16 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("config", type=Path)
     parser.add_argument("--overfit-one-batch", action="store_true")
+    parser.add_argument("--shift-labels", action="store_true", help="leak control: train on misaligned labels")
     args = parser.parse_args()
 
     config = TrainConfig.from_yaml(args.config)
+    if args.shift_labels:
+        config.name += "_control_shifted"
     torch.manual_seed(config.seed)
 
     print("loading windows")
-    train_set, val_set, train_ranges = build_window_sets(config)
+    train_set, val_set, train_ranges = build_window_sets(config, shifted=args.shift_labels)
     in_features = train_set.batch(np.arange(1)).shape[1]
     model = WindowMLP(in_features, tuple(config.hidden), config.dropout)
 

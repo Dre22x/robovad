@@ -8,8 +8,11 @@ A class-balanced logistic regression is fit on training frames and scores every 
 Frames between samples take the score of the latest sampled frame at or before them, so a score
 uses only the past, like the joint-signal models.
 
-Run from the repo root, after scripts/extract_dinov2.py: python scripts/probe_video.py
+Run from the repo root, after scripts/extract_dinov2.py:
+    python scripts/probe_video.py
+    python scripts/probe_video.py --shift-labels --variants raw   # leak control
 """
+import argparse
 from datetime import date
 from pathlib import Path
 
@@ -21,6 +24,7 @@ from sklearn.preprocessing import StandardScaler
 from robovad import data as rd
 from robovad import evaluate as ev
 from robovad.report import as_json, save_run, validation_report
+from robovad.training import shift_labels
 
 FEATURES = Path("features/dinov2_vits14")
 VARIANTS = ("raw", "diff", "raw+diff")
@@ -62,6 +66,11 @@ def frame_scores(model, variant: str, split: dict) -> dict[str, np.ndarray]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--variants", nargs="+", choices=VARIANTS, default=list(VARIANTS))
+    parser.add_argument("--shift-labels", action="store_true", help="leak control: train on misaligned labels")
+    args = parser.parse_args()
+
     train_episodes, val_episodes = rd.load_split("train"), rd.load_split("validation")
     missing = [e for e in train_episodes + val_episodes if not (FEATURES / f"{e}.npz").exists()]
     if missing:
@@ -69,29 +78,34 @@ def main() -> None:
 
     train_ranges = ev.scoring_ranges(train_episodes, ev.SEEN_TYPES, ev.UNSEEN_TYPES)
     train_labels = ev.frame_labels(train_ranges)
+    if args.shift_labels:
+        train_labels = shift_labels(train_labels)
     train, val = load_split(train_episodes), load_split(val_episodes)
 
     results, val_scores = {}, {}
-    for variant in VARIANTS:
+    for variant in args.variants:
         print(f"{variant}:")
         model = fit(variant, train, train_labels)
         val_scores[variant] = frame_scores(model, variant, val)
         results[variant] = validation_report(train_ranges, frame_scores(model, variant, train), val_scores[variant])
 
-    print("does adding motion help? (paired, validation)")
-    val_ranges = ev.validation_ranges()
-    draws = ev.resample_episodes(val_ranges)
-    comparisons = {
-        f"{variant} minus raw": ev.paired_difference(val_ranges, val_scores[variant], val_scores["raw"], draws)
-        for variant in ("diff", "raw+diff")
-    }
-    for name, estimate in comparisons.items():
-        print(f"  {name}: {estimate}")
+    comparisons = {}
+    if "raw" in val_scores and len(val_scores) > 1:
+        print("does adding motion help? (paired, validation)")
+        val_ranges = ev.validation_ranges()
+        draws = ev.resample_episodes(val_ranges)
+        comparisons = {
+            f"{variant} minus raw": ev.paired_difference(val_ranges, val_scores[variant], val_scores["raw"], draws)
+            for variant in val_scores if variant != "raw"
+        }
+        for name, estimate in comparisons.items():
+            print(f"  {name}: {estimate}")
 
-    run_dir = Path("runs") / f"{date.today().isoformat()}_video_probe"
+    name = "video_probe_control_shifted" if args.shift_labels else "video_probe"
     save_run(
-        run_dir,
-        config={"features": str(FEATURES), "variants": list(VARIANTS), "C": C, "class_weight": "balanced"},
+        Path("runs") / f"{date.today().isoformat()}_{name}",
+        config={"features": str(FEATURES), "variants": args.variants, "C": C, "class_weight": "balanced",
+                "shifted_labels": args.shift_labels},
         metrics={"results": results, "comparisons": as_json(comparisons)},
         **{f"val_scores_{v.replace('+', '_')}": s for v, s in val_scores.items()},
     )

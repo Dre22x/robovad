@@ -212,7 +212,7 @@ def resample_episodes(ranges: pd.DataFrame, n_resamples: int = N_RESAMPLES, seed
     return [
         np.concatenate([
             rng.choice(positive, size=len(positive), replace=True),
-            rng.choice(other, size=len(other), replace=True),
+            rng.choice(other, size=len(other), replace=True) if len(other) else other,
         ])
         for _ in range(n_resamples)
     ]

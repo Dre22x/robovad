@@ -30,6 +30,16 @@ class TrainConfig:
         return cls(**yaml.safe_load(Path(path).read_text()))
 
 
+def shift_labels(labels: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """Control: roll each episode's labels by half its length.
+
+    The failure rate and which episodes contain failures stay the same, but labels no longer line up
+    with events. A model trained on these that still scores well on validation is learning something
+    other than failure events: a pipeline leak, or which episodes or tasks contain failures.
+    """
+    return {episode: np.roll(episode_labels, len(episode_labels) // 2) for episode, episode_labels in labels.items()}
+
+
 def _loss_function(labels: np.ndarray, device: str) -> nn.Module:
     """Weighted BCE: each failure frame counts (normal frames / failure frames) times, so ignoring
     the rare class isn't a cheap way to a low loss."""
