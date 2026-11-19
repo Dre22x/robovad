@@ -1,4 +1,4 @@
-"""Training and inference for window classifiers, shared by every supervised model."""
+"""Training and inference for window models: supervised classifiers and normal-only forecasters."""
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -24,6 +24,7 @@ class TrainConfig:
     lr: float = 1e-3
     seed: int = 0
     device: str = "cpu"  # a model this small trains faster on CPU than MPS (timed Nov 11)
+    horizon: int | None = None  # forecasters only: how many frames ahead to predict
 
     @classmethod
     def from_yaml(cls, path: Path) -> "TrainConfig":
@@ -40,7 +41,7 @@ def shift_labels(labels: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     return {episode: np.roll(episode_labels, len(episode_labels) // 2) for episode, episode_labels in labels.items()}
 
 
-def _loss_function(labels: np.ndarray, device: str) -> nn.Module:
+def _weighted_bce(labels: np.ndarray, device: str) -> nn.Module:
     """Weighted BCE: each failure frame counts (normal frames / failure frames) times, so ignoring
     the rare class isn't a cheap way to a low loss."""
     positives = (labels == 1).sum()
@@ -51,7 +52,18 @@ def _loss_function(labels: np.ndarray, device: str) -> nn.Module:
 def train_classifier(model: nn.Module, train_set: WindowSet, config: TrainConfig) -> list[float]:
     """Train on every scored frame of `train_set` for a fixed number of epochs. Returns mean loss per epoch."""
     scored = np.flatnonzero(train_set.labels >= 0)
-    loss_fn = _loss_function(train_set.labels[scored], config.device)
+    targets = train_set.labels.astype(np.float32)
+    return _fit(model, train_set, targets, scored, _weighted_bce(train_set.labels[scored], config.device), config)
+
+
+def train_forecaster(model: nn.Module, train_set: WindowSet, targets: np.ndarray, config: TrainConfig) -> list[float]:
+    """Regress each window onto its target (one row per frame; NaN rows have no target and are skipped)."""
+    valid = np.flatnonzero(~np.isnan(targets).any(axis=1))
+    return _fit(model, train_set, targets.astype(np.float32), valid, nn.MSELoss(), config)
+
+
+def _fit(model, train_set: WindowSet, targets: np.ndarray, index: np.ndarray, loss_fn, config: TrainConfig) -> list[float]:
+    """The shared loop: a fixed number of epochs over `index` in shuffled order. Returns mean loss per epoch."""
     optimizer = torch.optim.Adam(model.parameters(), lr=config.lr)
     rng = np.random.default_rng(config.seed)
 
@@ -59,12 +71,11 @@ def train_classifier(model: nn.Module, train_set: WindowSet, config: TrainConfig
     epoch_losses = []
     for epoch in range(config.epochs):
         model.train()
-        order = rng.permutation(scored)
-        losses = []
-        for start in range(0, len(order), config.batch_size):
-            index = order[start:start + config.batch_size]
-            loss = _step(model, optimizer, loss_fn, train_set, index, config.device)
-            losses.append(loss)
+        order = rng.permutation(index)
+        losses = [
+            _step(model, optimizer, loss_fn, train_set, targets, order[start:start + config.batch_size], config.device)
+            for start in range(0, len(order), config.batch_size)
+        ]
         epoch_losses.append(float(np.mean(losses)))
         print(f"  epoch {epoch + 1}/{config.epochs}: loss {epoch_losses[-1]:.4f}")
     return epoch_losses
@@ -78,17 +89,29 @@ def overfit_one_batch(model: nn.Module, train_set: WindowSet, config: TrainConfi
         rng.choice(np.flatnonzero(train_set.labels == 1), half, replace=False),
         rng.choice(np.flatnonzero(train_set.labels == 0), half, replace=False),
     ])
-    loss_fn = nn.BCEWithLogitsLoss()  # the batch is already balanced
-    optimizer = torch.optim.Adam(model.parameters(), lr=config.lr)
+    targets = train_set.labels.astype(np.float32)
+    return _overfit(model, train_set, targets, index, nn.BCEWithLogitsLoss(), config, steps)  # batch already balanced
 
+
+def overfit_forecaster_one_batch(model: nn.Module, train_set: WindowSet, targets: np.ndarray,
+                                 config: TrainConfig, steps: int = 300) -> list[float]:
+    """Train repeatedly on one fixed batch of frames that have targets. A working model drives its loss near 0."""
+    rng = np.random.default_rng(config.seed)
+    valid = np.flatnonzero(~np.isnan(targets).any(axis=1))
+    index = rng.choice(valid, config.batch_size, replace=False)
+    return _overfit(model, train_set, targets.astype(np.float32), index, nn.MSELoss(), config, steps)
+
+
+def _overfit(model, train_set, targets, index, loss_fn, config, steps) -> list[float]:
+    optimizer = torch.optim.Adam(model.parameters(), lr=config.lr)
     model.to(config.device)
     model.train()
-    return [_step(model, optimizer, loss_fn, train_set, index, config.device) for _ in range(steps)]
+    return [_step(model, optimizer, loss_fn, train_set, targets, index, config.device) for _ in range(steps)]
 
 
-def _step(model, optimizer, loss_fn, window_set: WindowSet, index: np.ndarray, device: str) -> float:
+def _step(model, optimizer, loss_fn, window_set: WindowSet, targets: np.ndarray, index: np.ndarray, device: str) -> float:
     x = window_set.batch(index).to(device)
-    y = torch.from_numpy(window_set.labels[index].astype(np.float32)).to(device)
+    y = torch.from_numpy(targets[index]).to(device)
     optimizer.zero_grad()
     loss = loss_fn(model(x), y)
     loss.backward()
@@ -98,11 +121,12 @@ def _step(model, optimizer, loss_fn, window_set: WindowSet, index: np.ndarray, d
 
 @torch.no_grad()
 def predict(model: nn.Module, window_set: WindowSet, device: str, batch_size: int = 8192) -> dict[str, np.ndarray]:
-    """One score (logit) per frame for every episode in `window_set`."""
+    """The model's output for every frame of every episode in `window_set`: one logit per frame for a
+    classifier, one predicted vector per frame for a forecaster."""
     model.to(device)
     model.eval()
-    logits = [
+    outputs = [
         model(window_set.batch(np.arange(start, min(start + batch_size, len(window_set)))).to(device)).cpu().numpy()
         for start in range(0, len(window_set), batch_size)
     ]
-    return window_set.by_episode(np.concatenate(logits))
+    return window_set.by_episode(np.concatenate(outputs))

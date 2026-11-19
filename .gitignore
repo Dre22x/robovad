@@ -52,3 +52,6 @@ PLAN.md
 
 # Video features derived from the dataset (the license forbids redistribution)
 features/
+
+# Local research log (decisions, runs, corrections; for context resets and reviews)
+RESEARCH_LOG.md

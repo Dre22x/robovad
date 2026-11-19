@@ -13,3 +13,19 @@ def time_floor_scores(episodes: Iterable[str]) -> dict[str, np.ndarray]:
     (decision log, Nov 10).
     """
     return {episode: np.arange(rd.episode_length(episode), dtype=float) for episode in episodes}
+
+
+def motion_scores(episodes: Iterable[str], frames: int = 30) -> dict[str, np.ndarray]:
+    """Score each frame by how far the measured joint state moved over the last `frames` frames.
+
+    The reference for the normal-only forecaster: its error partly measures motion, so it has to beat
+    plain motion to show it learned what normal behavior looks like (decision log, Nov 18). Frames too
+    early to look back score 0.
+    """
+    scores = {}
+    for episode in episodes:
+        state = rd.load_proprio(episode)["state"]
+        episode_scores = np.zeros(len(state))
+        episode_scores[frames:] = np.linalg.norm(state[frames:] - state[:-frames], axis=1)
+        scores[episode] = episode_scores
+    return scores

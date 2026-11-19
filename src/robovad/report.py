@@ -33,7 +33,7 @@ def validation_report(train_ranges: pd.DataFrame, train_scores: Scores, val_scor
     estimates = {
         **population_report("validation", ev.validation_ranges(), val_scores),
         "validation, not-dropped check": ev.auc_interval(ev.validation_not_dropped_ranges(), val_scores),
-        "train": ev.auc_interval(train_ranges, train_scores),
+        "train": _train_auc(train_ranges, train_scores),
     }
     return _print_and_serialize(estimates)
 
@@ -43,9 +43,15 @@ def proxy_report(name: str, eval_ranges: pd.DataFrame, eval_scores: Scores,
     """The population report on a proxy split's evaluation episodes, plus train AUC."""
     estimates = {
         **population_report(name, eval_ranges, eval_scores),
-        "train": ev.auc_interval(train_ranges, train_scores),
+        "train": _train_auc(train_ranges, train_scores),
     }
     return _print_and_serialize(estimates)
+
+
+def _train_auc(train_ranges: pd.DataFrame, train_scores: Scores) -> ev.Estimate:
+    """Train AUC, for spotting under- or overfitting; 200 resamples, since it never drives a decision
+    and the training set is large."""
+    return ev.auc_interval(train_ranges, train_scores, ev.resample_episodes(train_ranges, n_resamples=200))
 
 
 def _print_and_serialize(estimates: dict[str, ev.Estimate]) -> dict:

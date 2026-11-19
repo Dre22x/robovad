@@ -121,6 +121,12 @@ def failure_episode_ranges(ranges: pd.DataFrame) -> pd.DataFrame:
     return ranges[has_failure]
 
 
+def normal_episodes(ranges: pd.DataFrame) -> list[str]:
+    """Episodes of `ranges` with no positive frame: what a normal-only model may train on."""
+    has_failure = ranges.groupby("episode_name", sort=False)["label"].max().astype(bool)
+    return list(has_failure.index[~has_failure])
+
+
 def official_ranges(population: str) -> pd.DataFrame:
     """The official test ranges for one population, read from data/RoboVAD/evaluation/."""
     return rd.load_eval(population)[RANGE_COLUMNS]
