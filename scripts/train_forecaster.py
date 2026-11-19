@@ -79,10 +79,12 @@ def main() -> None:
     scale = fit_error_scale(residuals(normal_predictions, normal_features, config.horizon))
     train_scores = score_episodes(model, config, {e: features[e] for e in train_episodes}, scale)
     eval_scores = score_episodes(model, config, {e: features[e] for e in eval_episodes}, scale)
+    # Train episodes include failure episodes the model never trained on, so this is not an in-sample fit.
+    train_name = "train-split episodes (failures unseen in training)"
     if args.proxy:
-        results = proxy_report(split.name, split.eval_ranges, eval_scores, train_ranges, train_scores)
+        results = proxy_report(split.name, split.eval_ranges, eval_scores, train_ranges, train_scores, train_name)
     else:
-        results = validation_report(train_ranges, train_scores, eval_scores)
+        results = validation_report(train_ranges, train_scores, eval_scores, train_name)
 
     run_dir = Path("runs") / f"{date.today().isoformat()}_{config.name}"
     save_run(
@@ -90,6 +92,7 @@ def main() -> None:
         config=asdict(config),
         metrics={"results": results, "epoch_losses": epoch_losses, "train_seconds": train_seconds,
                  "error_scale": scale.tolist()},
+        train_scores=train_scores,  # for scoring failures in training episodes the model never fit (drop-only)
         **{"eval_scores" if args.proxy else "val_scores": eval_scores},
     )
     torch.save(model.state_dict(), run_dir / "model.pt")

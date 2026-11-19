@@ -46,26 +46,58 @@ def unseen_task() -> ProxySplit:
     )
 
 
+REMOVED_WITH_DROPS_POSITIVE = ("failed_grasp",) + ev.UNSEEN_TYPES
+REMOVED_WITH_GRASPS_POSITIVE = ("object_drop",) + ev.UNSEEN_TYPES
+
+
 def unseen_type() -> ProxySplit:
     """Failed grasps held out. Training sees drops only; evaluation scores failed grasps, removes the
     drops that share their episodes (as the official rule does), and adds held-out normal episodes."""
+    groups = _type_proxy_groups()
+    return ProxySplit(
+        name="proxy: unseen type",
+        train_ranges=ev.scoring_ranges(groups["normal_train"] + groups["drop_only"], ("object_drop",),
+                                       REMOVED_WITH_DROPS_POSITIVE),
+        eval_ranges=ev.scoring_ranges(groups["normal_eval"] + groups["grasp_only"] + groups["mixed"],
+                                      ("failed_grasp",), REMOVED_WITH_GRASPS_POSITIVE),
+    )
+
+
+def unseen_type_breakdown() -> dict[str, pd.DataFrame]:
+    """Sub-populations of the unseen-type proxy, each with the held-out normal episodes:
+        grasp-only:  the 12 failed-grasp episodes without drops
+        mixed:       the 19 that also contain drops; frames just after a removed drop are scored normal
+                     while their causal window still contains the drop, which can distort scores
+        drop-only:   drops in the 29 drop-only training episodes. Only for normal-only models, which
+                     never train on them; it tests whether a model detects drops at all.
+    """
+    groups = _type_proxy_groups()
+    grasps = lambda episodes: ev.scoring_ranges(groups["normal_eval"] + episodes, ("failed_grasp",),
+                                                REMOVED_WITH_GRASPS_POSITIVE)
+    return {
+        "grasp-only": grasps(groups["grasp_only"]),
+        "mixed": grasps(groups["mixed"]),
+        "drop-only": ev.scoring_ranges(groups["normal_eval"] + groups["drop_only"], ("object_drop",),
+                                       REMOVED_WITH_DROPS_POSITIVE),
+    }
+
+
+def _type_proxy_groups() -> dict[str, list[str]]:
+    """Training episodes grouped by the failure types they contain, with normal episodes split."""
     annotations = rd.load_annotations()
     annotations = annotations[annotations["end_frame"] > annotations["start_frame"]]
     types = annotations.groupby("episode_name")["type"].apply(set)
 
     train = rd.load_split("train")
     normal = [e for e in train if e not in types.index]
-    with_grasp = [e for e in train if e in types.index and "failed_grasp" in types[e]]
-    drop_only = [e for e in train if e in types.index and types[e] == {"object_drop"}]
     normal_train, normal_eval = _split_normal_episodes(normal)
-
-    removed_in_train = ("failed_grasp",) + ev.UNSEEN_TYPES
-    removed_in_eval = ("object_drop",) + ev.UNSEEN_TYPES
-    return ProxySplit(
-        name="proxy: unseen type",
-        train_ranges=ev.scoring_ranges(normal_train + drop_only, ("object_drop",), removed_in_train),
-        eval_ranges=ev.scoring_ranges(normal_eval + with_grasp, ("failed_grasp",), removed_in_eval),
-    )
+    return {
+        "normal_train": normal_train,
+        "normal_eval": normal_eval,
+        "drop_only": [e for e in train if e in types.index and types[e] == {"object_drop"}],
+        "grasp_only": [e for e in train if e in types.index and types[e] == {"failed_grasp"}],
+        "mixed": [e for e in train if e in types.index and types[e] == {"object_drop", "failed_grasp"}],
+    }
 
 
 def _split_normal_episodes(normal: list[str]) -> tuple[list[str], list[str]]:

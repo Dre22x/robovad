@@ -25,25 +25,28 @@ def population_report(name: str, ranges: pd.DataFrame, scores: Scores) -> dict[s
     }
 
 
-def validation_report(train_ranges: pd.DataFrame, train_scores: Scores, val_scores: Scores) -> dict:
-    """The population report on validation, plus the not-dropped check and train AUC.
+def validation_report(train_ranges: pd.DataFrame, train_scores: Scores, val_scores: Scores,
+                      train_name: str = "train") -> dict:
+    """The population report on validation and on the not-dropped check, plus train AUC.
 
-    Prints each line and returns them as {name: {"auc", "low", "high"}} for metrics.json.
+    Prints each line and returns them as {name: {"auc", "low", "high"}} for metrics.json. `train_name`
+    labels the train line; a normal-only model should say its train episodes include failures it never
+    trained on, so the line is not an in-sample fit.
     """
     estimates = {
         **population_report("validation", ev.validation_ranges(), val_scores),
-        "validation, not-dropped check": ev.auc_interval(ev.validation_not_dropped_ranges(), val_scores),
-        "train": _train_auc(train_ranges, train_scores),
+        **population_report("validation, not-dropped check", ev.validation_not_dropped_ranges(), val_scores),
+        train_name: _train_auc(train_ranges, train_scores),
     }
     return _print_and_serialize(estimates)
 
 
 def proxy_report(name: str, eval_ranges: pd.DataFrame, eval_scores: Scores,
-                 train_ranges: pd.DataFrame, train_scores: Scores) -> dict:
-    """The population report on a proxy split's evaluation episodes, plus train AUC."""
+                 train_ranges: pd.DataFrame, train_scores: Scores, train_name: str = "train") -> dict:
+    """The population report on a proxy split's evaluation episodes, plus train AUC (see validation_report)."""
     estimates = {
         **population_report(name, eval_ranges, eval_scores),
-        "train": _train_auc(train_ranges, train_scores),
+        train_name: _train_auc(train_ranges, train_scores),
     }
     return _print_and_serialize(estimates)
 
