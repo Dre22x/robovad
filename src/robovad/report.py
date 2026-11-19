@@ -1,4 +1,4 @@
-"""The standard validation report every model gets, so all rows of the experiment log are comparable."""
+"""The standard report every model gets, so all rows of the experiment log are comparable."""
 import json
 from pathlib import Path
 
@@ -11,20 +11,44 @@ from robovad.baselines import time_floor_scores
 Scores = dict[str, np.ndarray]
 
 
+def population_report(name: str, ranges: pd.DataFrame, scores: Scores) -> dict[str, ev.Estimate]:
+    """Micro AUC and within-episode AUC (failure episodes only) on one population, each with its
+    paired difference against the time floor on the same resamples."""
+    floor = time_floor_scores(ranges["episode_name"].unique())
+    failure_ranges = ev.failure_episode_ranges(ranges)
+    draws, failure_draws = ev.resample_episodes(ranges), ev.resample_episodes(failure_ranges)
+    return {
+        name: ev.auc_interval(ranges, scores, draws),
+        f"{name} minus floor": ev.paired_difference(ranges, scores, floor, draws),
+        f"{name}, failure episodes": ev.auc_interval(failure_ranges, scores, failure_draws),
+        f"{name}, failure episodes minus floor": ev.paired_difference(failure_ranges, scores, floor, failure_draws),
+    }
+
+
 def validation_report(train_ranges: pd.DataFrame, train_scores: Scores, val_scores: Scores) -> dict:
-    """Validation AUC, the paired difference against the floor, the not-dropped check, and train AUC.
+    """The population report on validation, plus the not-dropped check and train AUC.
 
     Prints each line and returns them as {name: {"auc", "low", "high"}} for metrics.json.
     """
-    val_ranges = ev.validation_ranges()
-    draws = ev.resample_episodes(val_ranges)
-    floor = time_floor_scores(val_ranges["episode_name"].unique())
     estimates = {
-        "validation": ev.auc_interval(val_ranges, val_scores, draws),
-        "validation minus floor": ev.paired_difference(val_ranges, val_scores, floor, draws),
+        **population_report("validation", ev.validation_ranges(), val_scores),
         "validation, not-dropped check": ev.auc_interval(ev.validation_not_dropped_ranges(), val_scores),
         "train": ev.auc_interval(train_ranges, train_scores),
     }
+    return _print_and_serialize(estimates)
+
+
+def proxy_report(name: str, eval_ranges: pd.DataFrame, eval_scores: Scores,
+                 train_ranges: pd.DataFrame, train_scores: Scores) -> dict:
+    """The population report on a proxy split's evaluation episodes, plus train AUC."""
+    estimates = {
+        **population_report(name, eval_ranges, eval_scores),
+        "train": ev.auc_interval(train_ranges, train_scores),
+    }
+    return _print_and_serialize(estimates)
+
+
+def _print_and_serialize(estimates: dict[str, ev.Estimate]) -> dict:
     for name, estimate in estimates.items():
         print(f"  {name}: {estimate}")
     return as_json(estimates)
