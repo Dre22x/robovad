@@ -12,14 +12,14 @@ Output: one file per episode, features/dinov2_vits14/<episode>.npz, holding
     left, right  (n, 768)   float16 features per camera
 Episodes already extracted are skipped, so an interrupted run can simply be restarted.
 
-Test features are extracted only into their own folder (see the runbook in scripts/aws/README.md), so no
-training or probe script can load them by accident. Extracting is not scoring: the test set stays sealed
+Test episodes are written only to their own folder, features/dinov2_vits14_test (check_seal; runbook in
+scripts/aws/README.md), so no training or probe script can load them by accident. Extracting is not scoring: the test set stays sealed
 until the Nov 29 freeze.
 
 Run from the repo root:
     python scripts/extract_dinov2.py --device mps --episodes h_pickandplace_ep7    # smoke test
     python scripts/extract_dinov2.py --device cuda                                 # full run (AWS)
-    python scripts/extract_dinov2.py --device cuda --splits test --out features/dinov2_vits14_test
+    python scripts/extract_dinov2.py --device cuda --splits test --out features/dinov2_vits14_test   # test, own folder
 """
 import argparse
 import time
@@ -34,6 +34,7 @@ from robovad import data as rd
 
 MODEL_NAME = "facebook/dinov2-small"
 DEFAULT_OUT = Path("features/dinov2_vits14")
+TEST_OUT = Path("features/dinov2_vits14_test")  # the only folder test episodes may be written to
 HEIGHT, WIDTH = 224, 392  # multiples of the 14-pixel patch size
 IMAGENET_MEAN = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
 IMAGENET_STD = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
@@ -81,6 +82,20 @@ def extract_episode(model, episode: str, stride: int, device: str, batch_size: i
     return features
 
 
+def check_seal(parser: argparse.ArgumentParser, episodes: list[str], out: Path) -> None:
+    """Test episodes go to TEST_OUT and nowhere else, and nothing else goes there, however the episodes
+    were chosen (--splits or --episodes), so no training or probe script can read test features."""
+    test = set(rd.load_split("test"))
+    n_test = sum(e in test for e in episodes)
+    into_test_folder = out.resolve() == TEST_OUT.resolve()
+    if 0 < n_test < len(episodes):
+        parser.error(f"{n_test} of {len(episodes)} episodes are test episodes: extract test episodes in a run of their own")
+    if n_test and not into_test_folder:
+        parser.error(f"test episodes go only to their own folder: pass --out {TEST_OUT}")
+    if not n_test and into_test_folder:
+        parser.error(f"{TEST_OUT} is for test episodes only")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--device", default="cpu")
@@ -91,9 +106,8 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args()
 
-    if "test" in args.splits and args.out == DEFAULT_OUT:
-        parser.error("test features go to their own folder: pass --out features/dinov2_vits14_test")
     episodes = args.episodes or [e for split in args.splits for e in rd.load_split(split)]
+    check_seal(parser, episodes, args.out)
     args.out.mkdir(parents=True, exist_ok=True)
 
     model = Dinov2Model.from_pretrained(MODEL_NAME).to(args.device).eval()

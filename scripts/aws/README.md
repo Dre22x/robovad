@@ -36,8 +36,11 @@ scripts/aws/sync.sh code
 ```
 
 ```bash
-ssh robovad 'cd robovad && scripts/aws/setup_instance.sh'
+ssh robovad "cd robovad && scripts/aws/setup_instance.sh $(readlink /etc/localtime | sed 's|.*/zoneinfo/||')"
 ```
+
+The argument is the Mac's timezone. Run folders are named by date, and the instance defaults to UTC, so
+without it a run made in the evening would be dated tomorrow.
 
 ```bash
 scripts/aws/sync.sh data
@@ -88,8 +91,10 @@ start the full run. It skips episodes already done, so it can be restarted after
 python scripts/extract_dinov2.py --device cuda --splits test --out features/dinov2_vits14_test 2>&1 | tee runs/extract_dinov2_test.log
 ```
 
-**The seal.** Test features live in their own folder; the script refuses to put them in the default
-one. No training or probe script reads that folder. Extracting features is not scoring; nothing touches
+**The seal.** Test features live in their own folder, `features/dinov2_vits14_test`. The script refuses
+to write a test episode anywhere else, to write a non-test episode there, or to mix test and non-test
+episodes in one run, however they are selected (`--splits` or `--episodes`). No training or probe script
+reads that folder. Extracting features is not scoring; nothing touches
 test labels until the Nov 29 freeze.
 
 ### Training batches
@@ -121,5 +126,7 @@ Then stop the instance in the console (Instance state → Stop). A stopped insta
 hour. Its 100 GB volume costs about $8 a month until the instance is terminated after the project.
 Terminating deletes the volume and everything on it, so pull everything first.
 
-Runs made on the instance land in `runs/` with the same folder names as on the Mac. Note CUDA vs MPS
+Runs made on the instance land in `runs/` with the same folder names as on the Mac. `pull` never overwrites
+a local file: if the same config ran on both machines on the same day, it keeps the Mac's copy and lists the
+files it skipped. Rename one folder and pull again to keep both. Note CUDA vs MPS
 in the research log: the same seed gives slightly different numbers on different hardware.

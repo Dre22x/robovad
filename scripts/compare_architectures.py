@@ -1,9 +1,10 @@
 """Paired comparison: temporal transformer vs window MLP, same inputs, same labels, same loss.
 
-For each population, both models' absolute AUC and the paired difference (transformer minus MLP, and
-transformer minus the time floor), pooled and within failure episodes, on shared resamples.
-Caveat: the transformer sees a 2 s window (60 frames), the MLP 1 s (30), so a difference mixes
-architecture with context length.
+For each population, both models' absolute AUC and the paired differences (transformer minus MLP,
+transformer minus the time floor, and for each model state + commands minus state only), pooled and
+within failure episodes, on shared resamples.
+Caveats: besides the architecture, the transformer differs from the MLP in window (60 vs 30 frames),
+dropout (0.1 vs 0.2), parameter count and device (MPS vs CPU); one seed each.
 
 Run from the repo root after the MLP and transformer runs:
     python scripts/compare_architectures.py
@@ -65,6 +66,10 @@ def main() -> None:
                    both_levels(ev.paired_difference, ranges, transformer, mlp))
             record(f"{population}: transformer {inputs} minus floor",
                    both_levels(ev.paired_difference, ranges, transformer, floor))
+        for model in ("mlp", "transformer"):
+            record(f"{population}: {model}, state_action minus state",
+                   both_levels(ev.paired_difference, ranges, load(source, model, "state_action"),
+                               load(source, model, "state")))
 
     run_dir = Path("runs") / f"{date.today().isoformat()}_architecture_comparisons"
     run_dir.mkdir(parents=True, exist_ok=True)

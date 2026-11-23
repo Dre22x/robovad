@@ -50,7 +50,8 @@ def population_specs() -> dict[str, dict]:
                    "normals": ev.normal_episodes(type_split.train_ranges)}
     return {
         "type proxy": {"ranges": type_split.eval_ranges, **type_scores, "references": True},
-        "type proxy, grasp-only": {"ranges": breakdown["grasp-only"], **type_scores, "references": ["zero-change"]},
+        # All three references (working rule 1); floor and supervised were missing before Nov 23.
+        "type proxy, grasp-only": {"ranges": breakdown["grasp-only"], **type_scores, "references": True},
         "type proxy, mixed": {"ranges": breakdown["mixed"], **type_scores, "references": False},
         # Drop-only episodes are training episodes, but the normal-only forecaster never trained on them;
         # the supervised MLP did, so it gets no comparison here.
