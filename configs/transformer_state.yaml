@@ -1,0 +1,13 @@
+name: transformer_state
+model: transformer
+inputs: state
+window: 60
+width: 64
+layers: 2
+heads: 4
+dropout: 0.1
+epochs: 10
+batch_size: 256
+lr: 0.001
+seed: 0
+device: auto  # GPU when present: MPS was 2.4x faster than CPU for the transformer (timed Nov 22)

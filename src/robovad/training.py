@@ -7,6 +7,7 @@ import torch
 import yaml
 from torch import nn
 
+from robovad.device import get_device
 from robovad.windows import WindowSet
 
 
@@ -15,6 +16,7 @@ class TrainConfig:
     """One experiment's settings. Each lives in a YAML file under configs/, the record of what was run."""
 
     name: str
+    model: str = "mlp"  # "mlp" or "transformer"
     inputs: str = "state_action"
     window: int = 30
     hidden: list[int] = field(default_factory=lambda: [128, 64])
@@ -23,8 +25,15 @@ class TrainConfig:
     batch_size: int = 256
     lr: float = 1e-3
     seed: int = 0
-    device: str = "cpu"  # a model this small trains faster on CPU than MPS (timed Nov 11)
+    device: str = "cpu"  # "cpu", "mps", "cuda", or "auto" (cuda, then mps, then cpu); the MLP trains faster on CPU than MPS (timed Nov 11)
     horizon: int | None = None  # forecasters only: how many frames ahead to predict
+    width: int = 64  # transformer only: token width, encoder layers, attention heads
+    layers: int = 2
+    heads: int = 4
+
+    def __post_init__(self) -> None:
+        if self.device == "auto":
+            self.device = get_device().type
 
     @classmethod
     def from_yaml(cls, path: Path) -> "TrainConfig":

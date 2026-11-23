@@ -1,4 +1,4 @@
-"""Extract frozen DINOv2 ViT-S/14 features from both cameras, for train and validation episodes.
+"""Extract frozen DINOv2 ViT-S/14 features from both cameras (train and validation by default; test with --splits test).
 
 The model is Meta's facebook/dinov2-small on Hugging Face (the torch.hub weights host failed TLS
 verification on Nov 11, so it isn't used).
@@ -12,11 +12,14 @@ Output: one file per episode, features/dinov2_vits14/<episode>.npz, holding
     left, right  (n, 768)   float16 features per camera
 Episodes already extracted are skipped, so an interrupted run can simply be restarted.
 
-Test episodes are not extracted: the test set stays sealed until the Nov 29 freeze.
+Test features are extracted only into their own folder (see the runbook in scripts/aws/README.md), so no
+training or probe script can load them by accident. Extracting is not scoring: the test set stays sealed
+until the Nov 29 freeze.
 
 Run from the repo root:
     python scripts/extract_dinov2.py --device mps --episodes h_pickandplace_ep7    # smoke test
     python scripts/extract_dinov2.py --device cuda                                 # full run (AWS)
+    python scripts/extract_dinov2.py --device cuda --splits test --out features/dinov2_vits14_test
 """
 import argparse
 import time
@@ -30,6 +33,7 @@ from transformers import Dinov2Model
 from robovad import data as rd
 
 MODEL_NAME = "facebook/dinov2-small"
+DEFAULT_OUT = Path("features/dinov2_vits14")
 HEIGHT, WIDTH = 224, 392  # multiples of the 14-pixel patch size
 IMAGENET_MEAN = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
 IMAGENET_STD = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
@@ -80,13 +84,16 @@ def extract_episode(model, episode: str, stride: int, device: str, batch_size: i
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--device", default="cpu")
-    parser.add_argument("--episodes", nargs="*", help="only these episodes (default: all train and validation)")
+    parser.add_argument("--episodes", nargs="*", help="only these episodes (default: every episode of --splits)")
+    parser.add_argument("--splits", nargs="+", default=["train", "validation"], choices=["train", "validation", "test"])
     parser.add_argument("--stride", type=int, default=3)
     parser.add_argument("--batch-size", type=int, default=64)
-    parser.add_argument("--out", type=Path, default=Path("features/dinov2_vits14"))
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args()
 
-    episodes = args.episodes or rd.load_split("train") + rd.load_split("validation")
+    if "test" in args.splits and args.out == DEFAULT_OUT:
+        parser.error("test features go to their own folder: pass --out features/dinov2_vits14_test")
+    episodes = args.episodes or [e for split in args.splits for e in rd.load_split(split)]
     args.out.mkdir(parents=True, exist_ok=True)
 
     model = Dinov2Model.from_pretrained(MODEL_NAME).to(args.device).eval()

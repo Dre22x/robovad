@@ -1,4 +1,4 @@
-"""Train a window MLP on joint signals and score it against the time-in-episode floor, on validation
+"""Train a window classifier (MLP or transformer, set by the config's `model`) on joint signals and score it against the time-in-episode floor, on validation
 or on a proxy transfer split.
 
 Run from the repo root:
@@ -6,6 +6,7 @@ Run from the repo root:
     python scripts/train_mlp.py configs/mlp_state_action.yaml
     python scripts/train_mlp.py configs/mlp_state_action.yaml --shift-labels   # leak control
     python scripts/train_mlp.py configs/mlp_state_action.yaml --proxy task     # or --proxy type
+    python scripts/train_mlp.py configs/transformer_state.yaml                 # transformer, same pipeline
 
 Outputs go to runs/<date>_<config name>[_control_shifted][_proxy_<name>]/: the config, metrics, the
 model, and the evaluated episodes' scores (for error analysis and later paired comparisons).
@@ -21,7 +22,7 @@ import torch
 
 from robovad import data as rd
 from robovad import evaluate as ev
-from robovad.models import WindowMLP
+from robovad.models import build_classifier
 from robovad.proxies import PROXIES
 from robovad.report import proxy_report, save_run, validation_report
 from robovad.training import TrainConfig, overfit_one_batch, predict, shift_labels, train_classifier
@@ -69,7 +70,7 @@ def main() -> None:
     print("loading windows")
     train_set, eval_set = build_window_sets(config, train_ranges, eval_episodes, shifted=args.shift_labels)
     in_features = train_set.batch(np.arange(1)).shape[1]
-    model = WindowMLP(in_features, tuple(config.hidden), config.dropout)
+    model = build_classifier(config, in_features)
 
     if args.overfit_one_batch:
         losses = overfit_one_batch(model, train_set, config)
