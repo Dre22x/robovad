@@ -16,6 +16,7 @@ models never saw.
 | `runs/` | Outputs per run: metrics, checkpoints, plots | No: regenerated from config + code |
 | `notebooks/` | Looking at data and results; never the source of truth | Yes |
 | `proposal/` | Project proposal (LaTeX) | Source only |
+| `milestone/` | Milestone report (LaTeX) | Source and PDF |
 
 ## Setup (macOS, Apple silicon)
 

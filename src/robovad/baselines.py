@@ -21,7 +21,7 @@ def zero_change_scores(episodes: Iterable[str], normal_episodes: Iterable[str], 
 
     The error is then the true change, scaled per joint by its spread on `normal_episodes` and summed
     squared, exactly as the forecaster scores. This is the forecaster's matched reference: what it gets
-    from per-joint scaling and the horizon alone, before learning anything (independent review, Nov 18).
+    from per-joint scaling and the horizon alone, before learning anything.
     """
     def change(episode: str) -> np.ndarray:
         state = rd.load_proprio(episode)["state"]

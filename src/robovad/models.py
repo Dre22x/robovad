@@ -33,8 +33,7 @@ class WindowTransformer(nn.Module):
     The output at the last token (the scored frame) gives one logit per window, exactly as WindowMLP does.
     No causal mask: attention is bidirectional within the window. That is still causal per frame, because
     the window ends on the scored frame. But with more than one layer a mask would change the model, since
-    earlier tokens' first-layer states would then not see later frames (corrected Nov 23; the Nov 22 log
-    said a mask would change nothing that is scored).
+    earlier tokens' first-layer states would then not see later frames.
     """
 
     def __init__(self, channels: int, window: int, width: int = 64, layers: int = 2, heads: int = 4,

@@ -1,4 +1,4 @@
-"""Paired comparisons for the normal-only forecaster (revised after the Nov 18 independent review).
+"""Paired comparisons for the normal-only forecaster.
 
 For each population, every forecaster gets its absolute AUC and, where they apply, paired differences
 against matched references, micro and within failure episodes:
@@ -50,7 +50,6 @@ def population_specs() -> dict[str, dict]:
                    "normals": ev.normal_episodes(type_split.train_ranges)}
     return {
         "type proxy": {"ranges": type_split.eval_ranges, **type_scores, "references": True},
-        # All three references (working rule 1); floor and supervised were missing before Nov 23.
         "type proxy, grasp-only": {"ranges": breakdown["grasp-only"], **type_scores, "references": True},
         "type proxy, mixed": {"ranges": breakdown["mixed"], **type_scores, "references": False},
         # Drop-only episodes are training episodes, but the normal-only forecaster never trained on them;

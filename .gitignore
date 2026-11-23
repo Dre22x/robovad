@@ -1,11 +1,11 @@
 # Dataset: large, and its license (CC BY-NC-ND) forbids redistributing it
 data/
 
+# Video features derived from the dataset (same license)
+features/
+
 # Experiment outputs (checkpoints, metrics, plots): regenerated from configs + code
 runs/
-
-# Pre-proposal exploration by Claude, kept for reference, not part of the project
-exploration_pre_proposal/
 
 # Python environment and caches
 .venv/
@@ -17,41 +17,15 @@ __pycache__/
 # macOS
 .DS_Store
 
-# LaTeX build artifacts and preview images in proposal/
-proposal/*.aux
-proposal/*.log
-proposal/*.out
-proposal/*.bbl
-proposal/*.blg
-proposal/*.fls
-proposal/*.fdb_latexmk
-proposal/*.synctex.gz
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.tmp
 proposal/page-*.png
 proposal/*.before_*
-proposal/*.tmp
-
-# Local notes for Claude Code, not part of the project
-CLAUDE.md
-
-# Personal working notes (copy of the Claude Docs open-questions doc)
-open_questions.md
-
-# LaTeX build artifacts in milestone/
-milestone/*.aux
-milestone/*.log
-milestone/*.out
-milestone/*.bbl
-milestone/*.blg
-milestone/*.fls
-milestone/*.fdb_latexmk
-milestone/*.synctex.gz
-milestone/*.tmp
-
-# Local copy of the Claude Docs plan (the doc is the source of truth)
-PLAN.md
-
-# Video features derived from the dataset (the license forbids redistribution)
-features/
-
-# Local research log (decisions, runs, corrections; for context resets and reviews)
-RESEARCH_LOG.md
