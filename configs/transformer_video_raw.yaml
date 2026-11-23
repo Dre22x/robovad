@@ -1,0 +1,13 @@
+name: transformer_video_raw
+model: transformer
+inputs: video_raw
+window: 20  # 10 fps samples: 2 s, the same time span as the joint transformer's 60 frames
+width: 64
+layers: 2
+heads: 4
+dropout: 0.1
+epochs: 10
+batch_size: 256
+lr: 0.001
+seed: 0
+device: auto
