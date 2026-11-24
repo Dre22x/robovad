@@ -4,7 +4,11 @@ Same architecture, settings, window span (2 s), labels and loss; only the inputs
 population, each video transformer's absolute AUC and the paired differences (video transformer minus the
 floor, minus the joint transformer with state only and with state + commands, minus the linear probe on the
 same features, and raw+diff minus raw), pooled and within failure episodes, on shared resamples.
-Caveats: video scores update every third frame (10 fps samples), joint scores every frame; one seed each.
+Score-rate check: the joint transformers' scores held every third frame, exactly as video scores are, and
+the held minus original difference; this measures how much of a gap the 10 fps score rate alone can explain.
+Caveats: one seed each; fixed epochs give video a third of the gradient steps (10 fps samples); most of the
+video model's parameters sit in its unregularized input layer; "video" here means frozen global DINOv2
+summaries ([CLS] + mean patch token).
 
 Run from the repo root after the transformer and video probe runs:
     python scripts/compare_video_transformer.py
@@ -16,6 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from robovad import evaluate as ev
+from robovad import video as rv
 from robovad.baselines import time_floor_scores
 from robovad.proxies import unseen_task, unseen_type, unseen_type_breakdown
 from robovad.report import as_json
@@ -35,6 +40,11 @@ def load(path: str) -> dict[str, np.ndarray]:
 
 def transformer(source: str, inputs: str, run_date: str) -> dict[str, np.ndarray]:
     return load(f"runs/{run_date}_transformer_{inputs}{SUFFIX[source]}/{SCORES[source]}.npz")
+
+
+def hold_every_third_frame(scores: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """Each frame takes the score of the latest frame t with t % 3 == 0, the video features' sampling."""
+    return {e: rv.to_frames(s[::3], np.arange(0, len(s), 3), e) for e, s in scores.items()}
 
 
 def both_levels(fn, ranges, *scores) -> dict[str, ev.Estimate]:
@@ -66,6 +76,11 @@ def main() -> None:
         record(f"{population}: floor", both_levels(ev.auc_interval, ranges, floor))
         for inputs, scores in joint.items():
             record(f"{population}: joint transformer {inputs}", both_levels(ev.auc_interval, ranges, scores))
+            held = hold_every_third_frame(scores)
+            record(f"{population}: joint transformer {inputs}, held every third frame",
+                   both_levels(ev.auc_interval, ranges, held))
+            record(f"{population}: joint transformer {inputs}, held minus original",
+                   both_levels(ev.paired_difference, ranges, held, scores))
         for inputs, scores in video.items():
             tag = f"{population}: video transformer {inputs}"
             record(tag, both_levels(ev.auc_interval, ranges, scores))

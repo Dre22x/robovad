@@ -218,10 +218,12 @@ def resample_episodes(ranges: pd.DataFrame, n_resamples: int = N_RESAMPLES, seed
     Episodes with at least one positive frame and all other episodes are resampled separately, each
     with replacement and at its own size, so every draw has the same number of positive episodes.
     Pass the same draws to several calls to compare models on identical resamples.
+    Episodes are sorted by name before drawing, so the draws depend only on which episodes are in
+    `ranges`, never on their row order.
     """
     has_positive = ranges.groupby("episode_name", sort=False)["label"].max().astype(bool)
-    positive = has_positive.index[has_positive].to_numpy()
-    other = has_positive.index[~has_positive].to_numpy()
+    positive = np.sort(has_positive.index[has_positive].to_numpy())
+    other = np.sort(has_positive.index[~has_positive].to_numpy())
     if len(positive) == 0:
         raise ValueError("no episode has a positive frame, so AUC is undefined")
 
