@@ -16,16 +16,16 @@ FEATURES = Path("features/dinov2_vits14")
 VARIANTS = ("raw", "diff", "raw+diff")
 
 
-def load_features(episode: str) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+def load_features(episode: str, folder: Path = FEATURES) -> tuple[np.ndarray, dict[str, np.ndarray]]:
     """Sampled frame numbers and each variant's features for one episode, shape (samples, C)."""
-    stored = np.load(FEATURES / f"{episode}.npz")
+    stored = np.load(folder / f"{episode}.npz")
     raw = np.concatenate([stored["left"], stored["right"]], axis=1).astype(np.float32)
     diff = np.diff(raw, axis=0, prepend=raw[:1])  # first sample: no earlier frame, so no change
     return stored["frame_index"], {"raw": raw, "diff": diff, "raw+diff": np.concatenate([raw, diff], axis=1)}
 
 
-def missing_episodes(episodes: list[str]) -> list[str]:
-    return [e for e in episodes if not (FEATURES / f"{e}.npz").exists()]
+def missing_episodes(episodes: list[str], folder: Path = FEATURES) -> list[str]:
+    return [e for e in episodes if not (folder / f"{e}.npz").exists()]
 
 
 def to_frames(sample_scores: np.ndarray, frame_index: np.ndarray, episode: str) -> np.ndarray:

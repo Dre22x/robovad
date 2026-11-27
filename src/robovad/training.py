@@ -27,6 +27,7 @@ class TrainConfig:
     seed: int = 0
     device: str = "cpu"  # "cpu", "mps", "cuda", or "auto" (cuda, then mps, then cpu); the MLP trains faster on CPU than MPS (timed Nov 11)
     horizon: int | None = None  # forecasters only: how many frames ahead to predict
+    pca: int | None = None  # video forecasters only: PCA components the features are projected onto
     width: int = 64  # transformer only: token width, encoder layers, attention heads
     layers: int = 2
     heads: int = 4

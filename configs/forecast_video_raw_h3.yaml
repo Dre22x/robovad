@@ -1,0 +1,12 @@
+name: forecast_video_raw_h3
+inputs: video_raw
+pca: 32  # forecast in the first 32 principal components of the DINOv2 features, fit on normal training samples
+window: 10  # 10 fps samples: 1 s, the joint forecaster's 30 frames
+hidden: [128, 64]
+dropout: 0.2
+epochs: 10
+batch_size: 256
+lr: 0.001
+seed: 0
+device: cpu
+horizon: 3  # samples: 0.3 s, the joint forecaster's h10

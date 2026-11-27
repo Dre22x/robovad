@@ -13,7 +13,7 @@ Run from the repo root:
     python scripts/train_mlp.py configs/transformer_state.yaml                 # transformer, same pipeline
     python scripts/train_mlp.py configs/transformer_video_raw.yaml             # video features, same pipeline
 
-Outputs go to runs/<date>_<config name>[_control_shifted][_proxy_<name>]/: the config, metrics, the
+Outputs go to runs/<date>_<config name>[_seed<n>][_control_shifted][_proxy_<name>]/: the config, metrics, the
 model, and the evaluated episodes' scores (for error analysis and later paired comparisons).
 """
 import argparse
@@ -37,18 +37,18 @@ from robovad.windows import Normalizer, WindowSet, joint_features
 VIDEO_PREFIX = "video_"
 
 
-def load_inputs(episodes, inputs: str) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray] | None]:
+def load_inputs(episodes, inputs: str, video_folder: Path = video.FEATURES) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray] | None]:
     """Per-episode input rows, and for video the frame number of each row (None for joint signals,
     whose rows are the frames themselves)."""
     if not inputs.startswith(VIDEO_PREFIX):
         return {e: joint_features(e, inputs) for e in episodes}, None
     variant = inputs.removeprefix(VIDEO_PREFIX)
-    loaded = {e: video.load_features(e) for e in episodes}
+    loaded = {e: video.load_features(e, video_folder) for e in episodes}
     return {e: features[variant] for e, (_, features) in loaded.items()}, {e: index for e, (index, _) in loaded.items()}
 
 
 def build_window_sets(config: TrainConfig, train_ranges: ev.pd.DataFrame, eval_episodes: list[str],
-                      shifted: bool = False):
+                      shifted: bool = False, eval_video_folder: Path = video.FEATURES):
     """Training windows labeled from `train_ranges` (shifted for the leak control), and unlabeled
     windows for every evaluated episode. Normalization is fit on the training episodes only.
     Also returns each episode's row-to-frame index for video inputs (None for joint signals)."""
@@ -56,7 +56,7 @@ def build_window_sets(config: TrainConfig, train_ranges: ev.pd.DataFrame, eval_e
     if shifted:
         labels = shift_labels(labels)
     train_features, train_index = load_inputs(labels, config.inputs)
-    eval_features, eval_index = load_inputs(eval_episodes, config.inputs)
+    eval_features, eval_index = load_inputs(eval_episodes, config.inputs, eval_video_folder)
     if train_index is not None:  # label each video sample with its frame's label
         labels = {e: labels[e][train_index[e]] for e in labels}
     normalize = Normalizer.fit(list(train_features.values()))
@@ -77,9 +77,13 @@ def main() -> None:
     parser.add_argument("--overfit-one-batch", action="store_true")
     parser.add_argument("--shift-labels", action="store_true", help="leak control: train on misaligned labels")
     parser.add_argument("--proxy", choices=PROXIES, help="train and evaluate on a proxy transfer split")
+    parser.add_argument("--seed", type=int, help="override the config's seed; the run folder gets _seed<n>")
     args = parser.parse_args()
 
     config = TrainConfig.from_yaml(args.config)
+    if args.seed is not None:
+        config.seed = args.seed
+        config.name += f"_seed{args.seed}"
     if args.shift_labels:
         config.name += "_control_shifted"
     if args.proxy:
