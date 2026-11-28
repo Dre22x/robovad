@@ -1,8 +1,8 @@
 """The test run: the only code that scores models on the official test populations.
 
 For every finalist, each seed's saved model is reloaded with its training-time normalization rebuilt from the
-training split exactly as its training script built it; all test episodes are scored; scores are averaged over
-seeds; two rank-average fusions are formed; and the four official populations (data/RoboVAD/evaluation/) are
+training split exactly as its training script built it; all test episodes are scored; within each population,
+scores are averaged over seeds and two rank-average fusions are formed; and the four official populations (data/RoboVAD/evaluation/) are
 evaluated, pooled and within failure episodes, with each seed's AUC, the seed-averaged AUC, and the paired
 comparisons the written predictions name.
 
@@ -13,9 +13,18 @@ Modes:
                 (every model and reference replaced by random numbers).
     --unseal    the real run; refused before FREEZE.
 
-Run from the repo root:
-    python scripts/test_run.py --dry-run
-    python scripts/test_run.py --unseal
+Scoring and evaluation are separate steps. Scoring writes every seed's and every reference's per-frame scores
+on all test episodes to the run folder; evaluation reads them back, so each population can be evaluated in its
+own process and every process sees identical scores. Without --population, a run scores (unless the run folder
+already holds scores) and then evaluates all four populations in turn.
+
+Run from the repo root (the dry run is the same with --dry-run in place of --unseal). Name the run folder
+explicitly, so a step started after midnight still finds the scores, and keep the Mac awake for the run:
+    caffeinate -i python scripts/test_run.py --unseal --score-only --run-dir runs/2026-11-29_test_run
+    caffeinate -i python scripts/test_run.py --unseal --run-dir runs/2026-11-29_test_run --population in_domain
+    caffeinate -i python scripts/test_run.py --unseal --run-dir runs/2026-11-29_test_run --population cross_anomaly
+    caffeinate -i python scripts/test_run.py --unseal --run-dir runs/2026-11-29_test_run --population cross_task
+    caffeinate -i python scripts/test_run.py --unseal --run-dir runs/2026-11-29_test_run --population cross_task+anomaly
 """
 import argparse
 import json
@@ -42,6 +51,7 @@ from train_mlp import build_window_sets, to_frames
 FREEZE = date(2026, 11, 29)
 TEST_FEATURES = Path("features/dinov2_vits14_test")
 POPULATIONS = ("in_domain", "cross_anomaly", "cross_task", "cross_task+anomaly")
+REFERENCES = ("floor", "zero-change h10", "zero-change h30", "video zero-change h3", "video zero-change h10")
 
 # Finalist -> (kind, run folder per seed). Seed 0 is the original validation run; every one trained on the
 # full training split, so its saved model is the one scored on test.
@@ -80,6 +90,8 @@ F1, F2 = FUSIONS
 COMPARISONS = [
     ("joint transformer state", "video transformer raw"),
     ("joint transformer state_action", "video transformer raw"),
+    ("joint transformer state", "video transformer raw_diff"),
+    ("joint transformer state_action", "video transformer raw_diff"),
     ("video transformer raw_diff", "video transformer raw"),
     ("joint transformer state_action", "joint transformer state"),
     ("forecast state_action h30", "joint transformer state"),
@@ -149,21 +161,22 @@ def rank_average(models: list[dict[str, np.ndarray]], episodes: list[str]) -> di
     return dict(zip(episodes, np.split(np.mean(ranks, axis=0), np.cumsum(lengths)[:-1])))
 
 
-def seed_average(per_seed: list[dict[str, np.ndarray]]) -> dict[str, np.ndarray]:
-    """Each frame's score averaged over seeds, after standardizing each seed's scores over all frames, so a seed
-    with a wider score range doesn't dominate."""
+def seed_average(per_seed: list[dict[str, np.ndarray]], episodes: list[str] | None = None) -> dict[str, np.ndarray]:
+    """Each frame's score averaged over seeds, after standardizing each seed's scores over all frames of
+    `episodes` (default: every episode scored), so a seed with a wider score range doesn't dominate."""
+    episodes = list(per_seed[0]) if episodes is None else episodes
     standardized = []
     for scores in per_seed:
-        stacked = np.concatenate(list(scores.values()))
+        stacked = np.concatenate([scores[e] for e in episodes])
         mean, std = stacked.mean(), stacked.std() + 1e-12
-        standardized.append({e: (s - mean) / std for e, s in scores.items()})
-    return {e: np.mean([s[e] for s in standardized], axis=0) for e in per_seed[0]}
+        standardized.append({e: (scores[e] - mean) / std for e in episodes})
+    return {e: np.mean([s[e] for s in standardized], axis=0) for e in episodes}
 
 
-def both_levels(fn, ranges, *scores) -> dict[str, ev.Estimate]:
+def both_levels(fn, ranges, *scores, n_resamples: int = ev.N_RESAMPLES) -> dict[str, ev.Estimate]:
     failure_ranges = ev.failure_episode_ranges(ranges)
-    return {"micro": fn(ranges, *scores, ev.resample_episodes(ranges)),
-            "failure episodes": fn(failure_ranges, *scores, ev.resample_episodes(failure_ranges))}
+    return {"micro": fn(ranges, *scores, ev.resample_episodes(ranges, n_resamples)),
+            "failure episodes": fn(failure_ranges, *scores, ev.resample_episodes(failure_ranges, n_resamples))}
 
 
 def check_rebuild() -> None:
@@ -190,32 +203,83 @@ def check_test_inputs(episodes: list[str]) -> None:
     print(f"test inputs: {len(episodes)} episodes, joint signals and video features complete", flush=True)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--dry-run", action="store_true", help="check the pipeline on random scores (allowed before the freeze)")
-    mode.add_argument("--unseal", action="store_true", help=f"the real test run (refused before {FREEZE})")
-    args = parser.parse_args()
-    if args.unseal and date.today() < FREEZE:
-        raise SystemExit(f"the test set stays sealed until {FREEZE}; use --dry-run")
+def score_file(name: str, seed: int | None = None) -> str:
+    return f"test_scores_{name.replace(' ', '_')}" + ("" if seed is None else f"_seed{seed}")
 
-    episodes = sorted(set().union(*(ev.official_ranges(p)["episode_name"] for p in POPULATIONS)))
-    normal_train = ev.normal_episodes(full_train_ranges())
-    if args.dry_run:
+
+def score_files() -> list[str]:
+    return [score_file(name, seed) for name, (_, runs) in FINALISTS.items() for seed in range(len(runs))] + \
+           [score_file(name) for name in REFERENCES]
+
+
+def scores_saved(run_dir: Path) -> bool:
+    return all((run_dir / f"{f}.npz").exists() for f in score_files())
+
+
+def produce_scores(dry_run: bool, episodes: list[str]) -> tuple[dict, dict]:
+    """Every finalist's per-seed scores and every reference's scores on all test episodes."""
+    if dry_run:
         check_rebuild()
         check_test_inputs(episodes)
         rng = np.random.default_rng(0)
         random = lambda: {e: rng.standard_normal(rd.episode_length(e)) for e in episodes}
         per_seed = {name: [random() for _ in runs] for name, (_, runs) in FINALISTS.items()}
-        references = {"floor": random(), **{f"zero-change h{h}": random() for h in (10, 30)},
-                      **{f"video zero-change h{h}": random() for h in (3, 10)}}
+        references = {name: random() for name in REFERENCES}
     else:
+        normal_train = ev.normal_episodes(full_train_ranges())
         per_seed = {name: [score(kind, run, episodes, TEST_FEATURES) for run in runs]
                     for name, (kind, runs) in FINALISTS.items()}
         references = {"floor": time_floor_scores(episodes),
                       **{f"zero-change h{h}": zero_change_scores(episodes, normal_train, h) for h in (10, 30)},
                       **{f"video zero-change h{h}": video_zero_change(episodes, h, TEST_FEATURES) for h in (3, 10)}}
-    models = {name: seed_average(scores) for name, scores in per_seed.items()} | references
+    return per_seed, references
+
+
+def save_scores(run_dir: Path, per_seed: dict, references: dict) -> None:
+    save_run(run_dir,
+             config={"finalists": FINALISTS, "references": REFERENCES, "comparisons": COMPARISONS,
+                     "populations": POPULATIONS,
+                     "seed_average": "per-seed standardization over all frames of each population, then the mean"},
+             **{score_file(name, seed): scores for name, runs in per_seed.items() for seed, scores in enumerate(runs)},
+             **{score_file(name): scores for name, scores in references.items()})
+
+
+def load_scores(run_dir: Path) -> tuple[dict, dict]:
+    per_seed = {name: [dict(np.load(run_dir / f"{score_file(name, seed)}.npz")) for seed in range(len(runs))]
+                for name, (_, runs) in FINALISTS.items()}
+    references = {name: dict(np.load(run_dir / f"{score_file(name)}.npz")) for name in REFERENCES}
+    print(f"loaded saved scores from {run_dir}", flush=True)
+    return per_seed, references
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--dry-run", action="store_true", help="check the pipeline on random scores (allowed before the freeze)")
+    mode.add_argument("--unseal", action="store_true", help=f"the real run (refused before {FREEZE})")
+    step = parser.add_mutually_exclusive_group()
+    step.add_argument("--score-only", action="store_true", help="score and save, then stop")
+    step.add_argument("--population", choices=POPULATIONS, help="evaluate only this population, from saved scores")
+    parser.add_argument("--resamples", type=int, default=ev.N_RESAMPLES,
+                        help=f"bootstrap resamples (dry run only; the real run uses {ev.N_RESAMPLES})")
+    parser.add_argument("--run-dir", type=Path, help="run folder (default: runs/<today>_test_run or _test_dry_run)")
+    args = parser.parse_args()
+    if args.unseal and date.today() < FREEZE:
+        raise SystemExit(f"the test set stays sealed until {FREEZE}; use --dry-run")
+    if args.unseal and args.resamples != ev.N_RESAMPLES:
+        raise SystemExit(f"the real run uses {ev.N_RESAMPLES} resamples")
+    run_dir = args.run_dir or Path("runs") / f"{date.today().isoformat()}_{'test_dry_run' if args.dry_run else 'test_run'}"
+
+    if scores_saved(run_dir):
+        per_seed, references = load_scores(run_dir)
+    elif args.population:
+        raise SystemExit(f"no saved scores in {run_dir}; run with --score-only first")
+    else:
+        episodes = sorted(set().union(*(ev.official_ranges(p)["episode_name"] for p in POPULATIONS)))
+        per_seed, references = produce_scores(args.dry_run, episodes)
+        save_scores(run_dir, per_seed, references)
+    if args.score_only:
+        return
 
     results = {}
 
@@ -223,25 +287,26 @@ def main() -> None:
         results[key] = as_json(estimates)
         print(f"{key}: micro {estimates['micro']} | failure episodes {estimates['failure episodes']}", flush=True)
 
-    for population in POPULATIONS:
+    populations = [args.population] if args.population else POPULATIONS
+    for population in populations:
         ranges = ev.official_ranges(population)
         population_episodes = list(ranges["episode_name"].unique())
-        for fusion, parts in FUSIONS.items():  # ranks are taken within each population
+        evaluate = lambda fn, *scores: both_levels(fn, ranges, *scores, n_resamples=args.resamples)
+        # seeds are standardized and fusions ranked within each population, so a population's numbers depend
+        # only on its own episodes
+        models = {name: seed_average(scores, population_episodes) for name, scores in per_seed.items()} | references
+        for fusion, parts in FUSIONS.items():
             models[fusion] = rank_average([models[part] for part in parts], population_episodes)
         for name, scores in models.items():
-            record(f"{population}: {name}", both_levels(ev.auc_interval, ranges, scores))
+            record(f"{population}: {name}", evaluate(ev.auc_interval, scores))
             for seed, seed_scores in enumerate(per_seed.get(name, [])):
-                record(f"{population}: {name}, seed run {seed}", both_levels(ev.auc_interval, ranges, seed_scores))
+                record(f"{population}: {name}, seed run {seed}", evaluate(ev.auc_interval, seed_scores))
         for a, b in COMPARISONS:
-            record(f"{population}: {a} minus {b}", both_levels(ev.paired_difference, ranges, models[a], models[b]))
+            record(f"{population}: {a} minus {b}", evaluate(ev.paired_difference, models[a], models[b]))
 
-    name = "test_dry_run" if args.dry_run else "test_run"
-    save_run(Path("runs") / f"{date.today().isoformat()}_{name}",
-             config={"finalists": FINALISTS, "comparisons": COMPARISONS, "populations": POPULATIONS,
-                     "seed_average": "per-seed standardization over all frames, then the mean"},
-             metrics=results,
-             **({} if args.dry_run else {f"test_scores_{n.replace(' ', '_')}": s for n, s in models.items()
-                                         if n not in FUSIONS}))  # fusions are per population; rebuilt from these
+    tag = args.population or "all"
+    save_run(run_dir, **{f"metrics_{tag}": results, f"evaluation_{tag}": {"populations": populations,
+                                                                          "resamples": args.resamples}})
 
 
 if __name__ == "__main__":
