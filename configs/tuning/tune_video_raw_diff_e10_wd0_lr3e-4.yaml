@@ -1,0 +1,14 @@
+name: tune_video_raw_diff_e10_wd0_lr3e-4
+model: transformer
+inputs: video_raw+diff
+window: 20  # 10 fps samples: 2 s, the same time span as the joint transformer's 60 frames
+width: 64
+layers: 2
+heads: 4
+dropout: 0.1
+epochs: 10
+batch_size: 256
+lr: 0.0003
+weight_decay: 0
+seed: 0
+device: auto

@@ -24,6 +24,7 @@ class TrainConfig:
     epochs: int = 10
     batch_size: int = 256
     lr: float = 1e-3
+    weight_decay: float = 0.0  # decoupled (AdamW) when above 0; 0 trains with plain Adam
     seed: int = 0
     device: str = "cpu"  # "cpu", "mps", "cuda", or "auto" (cuda, then mps, then cpu); the MLP trains faster on CPU than MPS (timed Nov 11)
     horizon: int | None = None  # forecasters only: how many frames ahead to predict
@@ -72,9 +73,17 @@ def train_forecaster(model: nn.Module, train_set: WindowSet, targets: np.ndarray
     return _fit(model, train_set, targets.astype(np.float32), valid, nn.MSELoss(), config)
 
 
+def make_optimizer(model: nn.Module, config: TrainConfig) -> torch.optim.Optimizer:
+    """Adam, or AdamW (weight decay applied directly to the weights, not through the gradient) when the config
+    sets weight decay."""
+    if config.weight_decay:
+        return torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
+    return torch.optim.Adam(model.parameters(), lr=config.lr)
+
+
 def _fit(model, train_set: WindowSet, targets: np.ndarray, index: np.ndarray, loss_fn, config: TrainConfig) -> list[float]:
     """The shared loop: a fixed number of epochs over `index` in shuffled order. Returns mean loss per epoch."""
-    optimizer = torch.optim.Adam(model.parameters(), lr=config.lr)
+    optimizer = make_optimizer(model, config)
     rng = np.random.default_rng(config.seed)
 
     model.to(config.device)
@@ -113,7 +122,7 @@ def overfit_forecaster_one_batch(model: nn.Module, train_set: WindowSet, targets
 
 
 def _overfit(model, train_set, targets, index, loss_fn, config, steps) -> list[float]:
-    optimizer = torch.optim.Adam(model.parameters(), lr=config.lr)
+    optimizer = make_optimizer(model, config)
     model.to(config.device)
     model.train()
     return [_step(model, optimizer, loss_fn, train_set, targets, index, config.device) for _ in range(steps)]
