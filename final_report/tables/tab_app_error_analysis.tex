@@ -1,0 +1,42 @@
+\begin{table}[ht]
+  \centering
+  \caption{Post-test error-analysis summary across all four official test populations. \emph{Med.\ peak \%} is the median peak-score percentile of all positive failure intervals among scored normal frames; \emph{$<50$th \%} is the fraction whose peak falls below the normal median. The right four columns partition the 20 highest-scoring false-alarm runs above the 99th normal percentile into mutually exclusive cause buckets (summing to 20 per row; priority: $\le 60$ frames of a removed other-type failure, else $\le 30$ frames of a positive failure, else distant in a failure episode, else in a clean normal episode).}
+  \label{tab:app_error_analysis}
+  \renewcommand{\arraystretch}{0.92}
+  \resizebox{\linewidth}{!}{%
+  \scriptsize
+  \setlength{\tabcolsep}{3.2pt}
+  \begin{tabular}{llcccccc}
+    \toprule
+    Population & Model & Med.\ peak \% & $<50$th \% & Near rem.\ ($\le$60f) & Pos.\ bdry.\ ($\le$30f) & Fail ep.\ dist. & Clean norm. \\
+    \midrule
+    In-domain & Joint Tr. (state) & 99.7\% & 0.7\% & 1 & 19 & 0 & 0 \\
+     & Joint Tr. (s+c) & 99.9\% & 0.2\% & 4 & 16 & 0 & 0 \\
+     & Video Tr. (raw) & 97.1\% & 6.3\% & 3 & 17 & 0 & 0 \\
+     & Video Tr. (raw+diff) & 98.3\% & 3.7\% & 3 & 17 & 0 & 0 \\
+     & Joint Forec. (s+c, $h{=}30$) & 95.1\% & 7.7\% & 8 & 5 & 7 & 0 \\
+     & Video Forec. ($h{=}10$) & 85.9\% & 10.7\% & 5 & 4 & 11 & 0 \\
+    \midrule
+    Cross-anomaly & Joint Tr. (state) & 65.1\% & 31.6\% & 20 & 0 & 0 & 0 \\
+     & Joint Tr. (s+c) & 76.5\% & 19.7\% & 20 & 0 & 0 & 0 \\
+     & Video Tr. (raw) & 78.0\% & 20.9\% & 20 & 0 & 0 & 0 \\
+     & Video Tr. (raw+diff) & 81.1\% & 18.6\% & 19 & 1 & 0 & 0 \\
+     & Joint Forec. (s+c, $h{=}30$) & 80.8\% & 9.6\% & 9 & 3 & 8 & 0 \\
+     & Video Forec. ($h{=}10$) & 79.9\% & 17.4\% & 6 & 1 & 13 & 0 \\
+    \midrule
+    Cross-task & Joint Tr. (state) & 94.8\% & 6.4\% & 0 & 20 & 0 & 0 \\
+     & Joint Tr. (s+c) & 94.4\% & 4.9\% & 0 & 17 & 2 & 1 \\
+     & Video Tr. (raw) & 86.8\% & 18.4\% & 0 & 7 & 3 & 10 \\
+     & Video Tr. (raw+diff) & 87.6\% & 15.5\% & 4 & 6 & 4 & 6 \\
+     & Joint Forec. (s+c, $h{=}30$) & 61.6\% & 33.6\% & 2 & 5 & 9 & 4 \\
+     & Video Forec. ($h{=}10$) & 65.0\% & 35.0\% & 2 & 0 & 3 & 15 \\
+    \midrule
+    Cross-task+anom. & Joint Tr. (state) & 69.5\% & 35.6\% & 20 & 0 & 0 & 0 \\
+     & Joint Tr. (s+c) & 77.4\% & 23.4\% & 17 & 0 & 1 & 2 \\
+     & Video Tr. (raw) & 80.8\% & 16.1\% & 7 & 0 & 4 & 9 \\
+     & Video Tr. (raw+diff) & 84.3\% & 16.6\% & 10 & 0 & 3 & 7 \\
+     & Joint Forec. (s+c, $h{=}30$) & 74.0\% & 17.6\% & 5 & 0 & 8 & 7 \\
+     & Video Forec. ($h{=}10$) & 82.2\% & 15.6\% & 0 & 3 & 3 & 14 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}

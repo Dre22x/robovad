@@ -1,0 +1,42 @@
+\begin{table}[t]
+  \centering
+  \caption{Exploratory post-test breakdowns using the frozen test-run ensembles (micro / failure-episodes micro AUC $\times 100$; failure/normal episode counts in headers). $^{\star}$Paired 95\% interval clears the time floor (and matched zero-change for forecasters) by $>0.5$ points ($^{\dagger}$within 0.5 of 0). In~(a), joint vs.\ video reverses sharply between tasks, and Fusion~F2 sits below its better input on each task individually. In~(b), supervised joint models collapse on \emph{object not dropped} (time floor 92.6) and on episodes containing unscored seen failures (\emph{with seen}); type groups overlap. Full \texttt{cross\_anomaly} and \texttt{cross\_task+anomaly} tables (all 12 models and 5 references) appear in Appendix Table~\ref{tab:app_breakdown_full}.}
+  \label{tab:test_breakdown}
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{lccc}
+    \toprule
+    \multicolumn{4}{l}{\textbf{(a) Cross-task by target task} (micro / failure-episodes micro AUC $\times 100$)} \\
+    \midrule
+    Model & Rings on peg (94/124) & Pour rice (38/52) & Aggregated (132/176) \\
+    \midrule
+    Joint Transformer (state) & 84.0$^{\star}$ / 81.2$^{\star}$ & 55.9 / 54.1 & 70.9$^{\star}$ / 67.8$^{\star}$ \\
+    Joint Transformer (s+c) & 86.6$^{\star}$ / 82.9$^{\star}$ & 54.1 / 52.7 & 74.2$^{\star}$ / 70.7$^{\star}$ \\
+    Video Transformer (raw) & 65.4 / 64.6$^{\star}$ & 71.5$^{\dagger}$ / 63.8$^{\star}$ & 68.8$^{\star}$ / 66.6$^{\star}$ \\
+    Video Transformer (raw+diff) & 64.8 / 63.3$^{\star}$ & 69.2 / 62.4 & 68.0$^{\star}$ / 65.8$^{\star}$ \\
+    Joint Forecaster (s+c, $h{=}10$) & 63.5 / 60.8 & 57.8 / 60.5 & 64.2$^{\star}$ / 63.4$^{\star}$ \\
+    Fusion F2 (Joint state + Video raw) & 79.3$^{\star}$ / 76.9$^{\star}$ & 68.4 / 61.5 & 74.3$^{\star}$ / 71.0$^{\star}$ \\
+    Time-in-episode floor ($t$) & 61.3 / 53.8 & 63.9 / 56.2 & 59.1 / 51.7 \\
+    \textit{Paired: Joint state $-$ Video raw} & $+18.6$$^{\star}$ / $+16.7$$^{\star}$ & $-15.6$$^{\star}$ / $-9.8$$^{\star}$ & $+2.1$ / $+1.2$ \\
+    \bottomrule
+  \end{tabular}
+  \par\vspace{5pt}
+  \resizebox{\linewidth}{!}{%
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{lccccc}
+    \toprule
+    \multicolumn{6}{l}{\textbf{(b) Cross-anomaly by failure type and episode composition} (micro / fail-ep.\ AUC $\times 100$)} \\
+    \midrule
+    Model & Collision (154/66) & Placement (151/66) & Not dropped (30/66) & Unseen only (38/66) & With seen (193/66) \\
+    \midrule
+    Joint Tr. (state) & 57.3 / 53.4 & 51.7 / 49.6 & 19.4 / 11.2 & 59.6 / 54.8 & 44.9 / 42.7 \\
+    Joint Tr. (s+c) & 56.1 / 52.6 & 65.6$^{\star}$ / 63.7$^{\star}$ & 13.5 / 7.5 & 67.0$^{\star}$ / 64.3$^{\star}$ & 49.4 / 47.6 \\
+    Video Tr. (raw) & 63.2 / 63.1$^{\star}$ & 58.0 / 57.3$^{\star}$ & 50.4 / 51.2 & 72.5$^{\star}$ / 68.0$^{\star}$ & 53.8 / 53.1 \\
+    Joint Forec. (state, $h{=}10$) & 65.3$^{\star}$ / 62.7$^{\star}$ & 58.5 / 56.8$^{\star}$ & 50.1 / 43.1 & 60.3 / 57.9$^{\dagger}$ & 58.9 / 57.2 \\
+    Joint Forec. (s+c, $h{=}30$) & 64.8$^{\star}$ / 61.7$^{\star}$ & 58.2 / 56.0 & 75.2 / 68.4 & 63.0 / 59.2$^{\star}$ & 64.2 / 62.2 \\
+    Video Forec. ($h{=}3$) & 62.4$^{\star}$ / 62.1$^{\star}$ & 45.8 / 46.0 & 57.7 / 56.6 & 58.0 / 58.9$^{\star}$ & 54.1 / 54.1 \\
+    Fusion F1 & 63.8$^{\star}$ / 59.5$^{\star}$ & 55.7 / 52.9 & 49.4 / 32.7 & 63.2 / 58.1 & 55.5 / 52.5 \\
+    Time floor ($t$) & 57.5 / 53.0 & 58.7 / 53.2 & 92.6 / 86.4 & 58.7 / 50.9 & 66.2 / 62.5 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}

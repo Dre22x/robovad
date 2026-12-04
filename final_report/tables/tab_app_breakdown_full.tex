@@ -1,0 +1,65 @@
+\begin{table}[ht]
+  \centering
+  \caption{Complete exploratory post-test breakdowns for \textbf{(a)}~\texttt{cross\_anomaly} and \textbf{(b)}~\texttt{cross\_task+anomaly}, covering all 12 finalists and all 5 no-learning references (micro / failure-episodes micro AUC $\times 100$; \emph{object not dropped} omitted in~(b) as only 1 episode exists). $^{\star}$Paired 95\% interval clears the time floor (and matched zero-change for forecasters) by $>0.5$ points before rounding ($^{\dagger}$within 0.5 of 0).}
+  \label{tab:app_breakdown_full}
+  \renewcommand{\arraystretch}{0.92}
+  \resizebox{\linewidth}{!}{%
+  \scriptsize
+  \setlength{\tabcolsep}{3.0pt}
+  \begin{tabular}{lccccc}
+    \toprule
+    \multicolumn{6}{l}{\textbf{(a) Full \texttt{cross\_anomaly} breakdown} (micro / fail-ep.\ micro AUC $\times 100$)} \\
+    \midrule
+    Model / Reference & Collision (154/66) & Placement (151/66) & Not dropped (30/66) & Unseen only (38/66) & With seen (193/66) \\
+    \midrule
+    Joint Tr. (state) & 57.3 / 53.4 & 51.7 / 49.6 & 19.4 / 11.2 & 59.6 / 54.8 & 44.9 / 42.7 \\
+    Joint Tr. (s+c) & 56.1 / 52.6 & 65.6$^{\star}$ / 63.7$^{\star}$ & 13.5 / 7.5 & 67.0$^{\star}$ / 64.3$^{\star}$ & 49.4 / 47.6 \\
+    Video Tr. (raw) & 63.2 / 63.1$^{\star}$ & 58.0 / 57.3$^{\star}$ & 50.4 / 51.2 & 72.5$^{\star}$ / 68.0$^{\star}$ & 53.8 / 53.1 \\
+    Video Tr. (raw+diff) & 60.4 / 60.2$^{\star}$ & 51.1 / 50.7 & 41.3 / 41.2 & 67.4 / 64.1$^{\star}$ & 48.1 / 47.5 \\
+    Forec. (state, $h{=}10$) & 65.3$^{\star}$ / 62.7$^{\star}$ & 58.5 / 56.8$^{\star}$ & 50.1 / 43.1 & 60.3 / 57.9$^{\dagger}$ & 58.9 / 57.2 \\
+    Forec. (state, $h{=}30$) & 58.6 / 55.4 & 55.2 / 52.9 & 62.0 / 54.5 & 56.9 / 52.5 & 57.8 / 55.7 \\
+    Forec. (s+c, $h{=}10$) & 62.4$^{\star}$ / 60.0$^{\star}$ & 48.6 / 47.4 & 61.6 / 55.2 & 57.0 / 56.5 & 56.3 / 55.0 \\
+    Forec. (s+c, $h{=}30$) & 64.8$^{\star}$ / 61.7$^{\star}$ & 58.2 / 56.0 & 75.2 / 68.4 & 63.0 / 59.2$^{\star}$ & 64.2 / 62.2 \\
+    Video Forec. ($h{=}3$) & 62.4$^{\star}$ / 62.1$^{\star}$ & 45.8 / 46.0 & 57.7 / 56.6 & 58.0 / 58.9$^{\star}$ & 54.1 / 54.1 \\
+    Video Forec. ($h{=}10$) & 61.1 / 59.4$^{\star}$ & 45.4 / 44.4 & 56.3 / 51.4 & 62.7 / 60.0$^{\star}$ & 51.8 / 50.7 \\
+    Fusion F1 & 63.8$^{\star}$ / 59.5$^{\star}$ & 55.7 / 52.9 & 49.4 / 32.7 & 63.2 / 58.1 & 55.5 / 52.5 \\
+    Fusion F2 & 63.9$^{\star}$ / 61.8$^{\star}$ & 57.6 / 55.2 & 29.2 / 22.6 & 71.3$^{\star}$ / 64.6$^{\star}$ & 49.5 / 47.4 \\
+    \midrule
+    Time floor ($t$) & 57.5 / 53.0 & 58.7 / 53.2 & 92.6 / 86.4 & 58.7 / 50.9 & 66.2 / 62.5 \\
+    Joint zero-change ($h{=}10$) & 34.9 / 35.1 & 43.6 / 44.8 & 48.6 / 49.4 & 36.8 / 42.4 & 43.8 / 44.5 \\
+    Joint zero-change ($h{=}30$) & 34.4 / 34.7 & 43.2 / 44.7 & 53.0 / 54.5 & 36.1 / 42.7 & 44.4 / 45.2 \\
+    Video zero-change ($h{=}3$) & 51.6 / 52.4 & 39.0 / 40.1 & 61.1 / 63.9 & 47.2 / 50.7 & 49.4 / 50.3 \\
+    Video zero-change ($h{=}10$) & 49.4 / 50.4 & 39.1 / 40.4 & 65.1 / 69.1 & 46.9 / 49.7 & 49.6 / 50.7 \\
+    \bottomrule
+  \end{tabular}}
+  \par\vspace{6pt}
+  \resizebox{\linewidth}{!}{%
+  \scriptsize
+  \setlength{\tabcolsep}{2.6pt}
+  \begin{tabular}{lcccccc}
+    \toprule
+    \multicolumn{7}{l}{\textbf{(b) Full \texttt{cross\_task+anomaly} breakdown} (micro / fail-ep.\ micro AUC $\times 100$)} \\
+    \midrule
+    Model / Reference & Collision (73/176) & Placement (81/176) & Unseen only (24/176) & With seen (83/176) & Rings (64/124) & Pour rice (43/52) \\
+    \midrule
+    Joint Tr. (state) & 57.7$^{\dagger}$ / 54.0$^{\star}$ & 38.7 / 34.4 & 49.0 / 49.1 & 48.0 / 43.2 & 53.2 / 48.2 & 47.1 / 46.0 \\
+    Joint Tr. (s+c) & 57.1 / 52.9$^{\star}$ & 42.5 / 38.2 & 44.0 / 41.9 & 50.9 / 46.1 & 58.2 / 52.6 & 40.6 / 39.8 \\
+    Video Tr. (raw) & 51.1 / 46.7 & 57.2 / 53.2 & 58.4 / 54.1 & 53.8 / 50.3 & 53.9 / 52.7 & 52.6 / 44.2 \\
+    Video Tr. (raw+diff) & 54.7 / 50.5$^{\star}$ & 52.0 / 48.6 & 57.0 / 52.9 & 53.0 / 49.6 & 50.3 / 48.6 & 49.9 / 43.4 \\
+    Forec. (state, $h{=}10$) & 63.6$^{\star}$ / 60.8$^{\star}$ & 49.1 / 47.7 & 55.8 / 53.2 & 56.7 / 54.9$^{\star}$ & 60.3 / 57.5 & 42.1 / 44.5 \\
+    Forec. (state, $h{=}30$) & 63.3$^{\star}$ / 58.9$^{\star}$ & 52.7 / 49.5 & 58.9 / 55.1 & 57.9 / 54.2$^{\star}$ & 59.5 / 54.8 & 41.3 / 43.5 \\
+    Forec. (s+c, $h{=}10$) & 65.4$^{\star}$ / 62.7$^{\star}$ & 49.2 / 47.8 & 60.5 / 57.8 & 57.0 / 55.3$^{\star}$ & 57.1 / 54.4 & 44.8 / 47.4 \\
+    Forec. (s+c, $h{=}30$) & 63.1$^{\star}$ / 59.3$^{\star}$ & 48.0 / 45.8 & 55.8 / 52.5 & 55.8 / 53.0$^{\star}$ & 58.4 / 54.3 & 38.2 / 41.3 \\
+    Video Forec. ($h{=}3$) & 55.7 / 57.7$^{\star}$ & 45.9 / 47.9 & 50.4 / 50.9 & 51.0 / 53.1$^{\star}$ & 46.6 / 47.3 & 53.4 / 57.5$^{\star}$ \\
+    Video Forec. ($h{=}10$) & 57.3$^{\star}$ / 58.9$^{\star}$ & 48.5 / 49.6 & 56.1 / 55.4 & 52.2 / 53.5$^{\star}$ & 47.6 / 47.8 & 57.0 / 59.7 \\
+    Fusion F1 & 64.5$^{\star}$ / 59.2$^{\star}$ & 40.6 / 36.4 & 53.0 / 50.9 & 52.6 / 47.4 & 57.2 / 51.4 & 43.5 / 44.3 \\
+    Fusion F2 & 56.0 / 50.9$^{\star}$ & 47.7 / 41.7 & 54.6 / 52.3 & 51.5 / 45.9 & 54.6 / 50.7 & 51.8 / 45.2 \\
+    \midrule
+    Time floor ($t$) & 48.8 / 40.8 & 64.6 / 53.0 & 55.7 / 53.9 & 56.8 / 46.1 & 67.5 / 55.9 & 52.3 / 47.6 \\
+    Joint zero-change ($h{=}10$) & 48.4 / 49.4 & 41.3 / 42.0 & 42.2 / 42.5 & 45.4 / 46.2 & 47.4 / 47.7 & 39.2 / 41.1 \\
+    Joint zero-change ($h{=}30$) & 43.8 / 45.4 & 35.3 / 36.5 & 37.6 / 38.0 & 40.0 / 41.3 & 41.6 / 41.8 & 34.5 / 38.0 \\
+    Video zero-change ($h{=}3$) & 52.2 / 54.8 & 42.7 / 45.2 & 45.3 / 46.2 & 48.0 / 50.6 & 43.7 / 45.4 & 51.2 / 54.3 \\
+    Video zero-change ($h{=}10$) & 49.7 / 53.7 & 43.2 / 46.9 & 45.5 / 47.6 & 46.6 / 50.5 & 41.6 / 44.4 & 53.7 / 57.5 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}

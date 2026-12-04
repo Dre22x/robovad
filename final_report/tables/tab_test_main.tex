@@ -1,0 +1,40 @@
+\begin{table}[t]
+  \centering
+  \caption{Sealed test-set frame-level micro AUC / failure-episodes micro AUC ($\times 100$) across all four official RoboVAD populations (3-seed ensembles; \emph{s+c}: measured state, commands, and their gap). Failure-episodes micro AUC pools all scored frames across failure episodes (excluding clean normal episodes). $^{\star}$Paired 95\% episode-bootstrap interval clears the time floor---and, for forecasters, also the matched zero-change reference---by $>0.5$ points ($^{\dagger}$clears all required references, with an endpoint within 0.5 of 0). Bold marks the top entry per column when it clears the time floor pooled (on cross-anomaly the time floor is highest; on cross-task+anomaly no model beats it pooled). Published best combines FlowJigsaw-Supervised (94.6, 72.0) and FlowJigsaw-SSL (79.6, 67.4)~\cite{dura2026robovad}. Full 95\% intervals and per-seed spreads appear in Appendix Table~\ref{tab:app_test_ci}.}
+  \label{tab:test_main}
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lcccc}
+    \toprule
+    Model & In-domain & Cross-anomaly & Cross-task & Cross-task+anom. \\
+    \midrule
+    \multicolumn{5}{l}{\textit{Published video-only reference (micro AUC only)~\cite{dura2026robovad}}} \\
+    Published best (FlowJigsaw-Sup / SSL) & 94.6 / --- & 79.6 / --- & 72.0 / --- & 67.4 / --- \\
+    \midrule
+    \multicolumn{5}{l}{\textit{No-learning references}} \\
+    Time-in-episode floor ($t$) & 41.3 / 37.6 & \textbf{64.5} / 61.3 & 59.1 / 51.7 & 56.0 / 47.8 \\
+    Joint zero-change ($h{=}10$) & 60.8 / 61.7 & 43.5 / 44.2 & 56.4 / 57.0 & 44.9 / 45.5 \\
+    Joint zero-change ($h{=}30$) & 68.8 / 70.3 & 44.1 / 44.9 & 58.1 / 59.3 & 39.7 / 40.7 \\
+    Video zero-change ($h{=}3$) & 51.1 / 52.0 & 49.6 / 50.4 & 48.5 / 50.1 & 47.8 / 49.8 \\
+    Video zero-change ($h{=}10$) & 57.8 / 59.1 & 49.6 / 50.5 & 44.8 / 47.1 & 46.8 / 50.0 \\
+    \midrule
+    \multicolumn{5}{l}{\textit{Supervised temporal transformers (3-seed ensemble)}} \\
+    Joint Transformer (state) & 96.1$^{\star}$ / 95.8$^{\star}$ & 45.8 / 43.9 & 70.9$^{\star}$ / 67.8$^{\star}$ & 47.9 / 44.3 \\
+    Joint Transformer (s+c) & \textbf{97.2}$^{\star}$ / 96.9$^{\star}$ & 50.8 / 49.2 & \textbf{74.2}$^{\star}$ / 70.7$^{\star}$ & 49.4 / 45.6 \\
+    Video Transformer (raw) & 80.4$^{\star}$ / 79.8$^{\star}$ & 55.1 / 54.4 & 68.8$^{\star}$ / 66.6$^{\star}$ & 54.1 / 50.9 \\
+    Video Transformer (raw+diff) & 82.4$^{\star}$ / 81.9$^{\star}$ & 49.7 / 49.1 & 68.0$^{\star}$ / 65.8$^{\star}$ & 53.2 / 50.1 \\
+    \midrule
+    \multicolumn{5}{l}{\textit{Normal-only forecasters (3-seed ensemble)}} \\
+    Joint Forecaster (state, $h{=}10$) & 78.4$^{\star}$ / 77.2$^{\star}$ & 58.7 / 57.3 & 60.2 / 59.2 & 56.3 / 54.6$^{\star}$ \\
+    Joint Forecaster (state, $h{=}30$) & 81.9$^{\star}$ / 80.6$^{\star}$ & 57.1 / 55.3 & 61.4 / 59.4 & 57.6 / 54.4$^{\star}$ \\
+    Joint Forecaster (s+c, $h{=}10$) & 72.7$^{\star}$ / 71.5$^{\star}$ & 56.3 / 55.2 & 64.2$^{\star}$ / 63.4$^{\star}$ & 57.3 / 55.7$^{\star}$ \\
+    Joint Forecaster (s+c, $h{=}30$) & 84.3$^{\star}$ / 83.1$^{\star}$ & 63.6 / 61.9 & 61.6 / 60.2 & 55.4 / 52.9$^{\dagger}$ \\
+    Video Forecaster (PCA-32, $h{=}3$) & 61.2$^{\star}$ / 61.3$^{\star}$ & 54.6 / 54.7 & 51.5 / 52.8 & 51.0 / 52.6 \\
+    Video Forecaster (PCA-32, $h{=}10$) & 64.1$^{\star}$ / 63.0$^{\star}$ & 52.7 / 51.7 & 51.6 / 52.3 & 52.9 / 53.8$^{\star}$ \\
+    \midrule
+    \multicolumn{5}{l}{\textit{Offline rank-average fusions}} \\
+    Fusion F1 (Joint state + Forec. s+c, $h{=}30$) & 94.0$^{\star}$ / 93.3$^{\star}$ & 55.8 / 53.3 & 71.8$^{\star}$ / 67.8$^{\star}$ & 52.3 / 48.1 \\
+    Fusion F2 (Joint state + Video raw) & 91.7$^{\star}$ / 91.0$^{\star}$ & 51.0 / 49.1 & \textbf{74.3}$^{\star}$ / 71.0$^{\star}$ & 51.6 / 47.1 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

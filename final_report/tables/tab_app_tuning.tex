@@ -1,0 +1,21 @@
+\begin{table}[ht]
+  \centering
+  \caption{Pre-freeze hyperparameter tuning grid for the Video Transformer (\texttt{raw+diff}) on the unseen-task proxy (cube stacking held out; 8 settings $\times$ 3 seeds = 24 runs). Selection rule fixed beforehand: highest 3-seed ensemble micro AUC (failure-episodes micro AUC breaks ties within 0.5 points). The untuned default (bold: 10 epochs, no weight decay, lr $10^{-3}$) won by 1.7 points, so no retrained model was added to the test run.}
+  \label{tab:app_tuning}
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{cccccl}
+    \toprule
+    Epochs & Weight decay & Learning rate & Ensemble micro [95\% CI] & Fail-ep.\ micro [95\% CI] & Per-seed micro \\
+    \midrule
+    \textbf{10} & \textbf{0 (Adam)} & \textbf{1e-3} & \textbf{85.7 [82.2, 89.5]} & \textbf{83.4 [80.4, 86.7]} & \textbf{82.2, 83.7, 80.9} \\
+    30 & 0.01 (AdamW) & 1e-3 & 84.0 [80.2, 88.2] & 84.3 [81.4, 87.6] & 82.0, 83.0, 78.6 \\
+    30 & 0 (Adam) & 1e-3 & 83.2 [79.4, 87.3] & 82.9 [79.9, 86.3] & 77.3, 85.6, 78.3 \\
+    30 & 0 (Adam) & 3e-4 & 82.3 [76.8, 88.3] & 82.6 [78.7, 87.2] & 83.0, 81.8, 75.0 \\
+    10 & 0.01 (AdamW) & 1e-3 & 81.5 [75.7, 87.8] & 80.2 [76.0, 85.3] & 80.4, 78.8, 77.6 \\
+    10 & 0 (Adam) & 3e-4 & 80.9 [75.9, 86.6] & 78.8 [74.7, 83.4] & 73.1, 81.7, 81.4 \\
+    30 & 0.01 (AdamW) & 3e-4 & 80.5 [75.4, 85.8] & 79.6 [75.4, 84.1] & 77.4, 81.9, 75.6 \\
+    10 & 0.01 (AdamW) & 3e-4 & 78.3 [71.8, 85.4] & 77.9 [73.0, 83.5] & 78.4, 79.2, 73.3 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
