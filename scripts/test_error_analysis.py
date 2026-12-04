@@ -5,8 +5,11 @@ Outputs, in runs/<date>_test_error_analysis/:
     misses_<population>_<model>.csv        20 lowest-percentile failure intervals (by peak score)
     false_alarms_<population>_<model>.csv  20 highest-scoring runs of normal frames above the 99th percentile
     summary.json                           compact tallies of miss/false-alarm causes and Figure 2 candidates
+    diagnostics.json                       (with --diagnostics) pouring CIs, buffer masking, and val clean/mixed split
 
-Run from the repo root: python scripts/test_error_analysis.py
+Run from the repo root:
+    python scripts/test_error_analysis.py
+    python scripts/test_error_analysis.py --diagnostics
 """
 import argparse
 import json
@@ -18,8 +21,10 @@ import pandas as pd
 
 from robovad import data as rd
 from robovad import evaluate as ev
-from test_breakdown import population_models
-from test_run import POPULATIONS
+from robovad.baselines import time_floor_scores
+from robovad.report import as_json
+from test_breakdown import group_ranges, population_models
+from test_run import FINALISTS, POPULATIONS, both_levels, seed_average
 
 TEST_RUN = Path("runs/2026-11-29_test_run")
 
@@ -246,10 +251,139 @@ def find_figure_candidates(all_models: dict, annotations: pd.DataFrame) -> dict:
     return candidates
 
 
+def _mask_near_removed(ranges: pd.DataFrame, annotations: pd.DataFrame, removed_types: set[str],
+                       before: int, after: int) -> tuple[pd.DataFrame, int, int]:
+    """Drop normal-labeled frames within [start - before, end + after) of any removed-type interval."""
+    labels = ev.frame_labels(ranges)
+    ann_rem = annotations[annotations["type"].isin(removed_types)]
+    by_ep = dict(tuple(ann_rem.groupby("episode_name")))
+    total_norm, masked_norm = 0, 0
+    rows = []
+    for ep, lbl in labels.items():
+        lbl = lbl.copy()
+        total_norm += int((lbl == 0).sum())
+        ep_rem = by_ep.get(ep)
+        if ep_rem is not None:
+            for iv in ep_rem.itertuples():
+                lo = max(0, int(iv.start_frame) - before)
+                hi = min(len(lbl), int(iv.end_frame) + after)
+                m = lbl[lo:hi] == 0
+                masked_norm += int(m.sum())
+                lbl[lo:hi][m] = -1
+        changes = np.flatnonzero(np.diff(lbl) != 0) + 1
+        starts = np.concatenate([[0], changes])
+        ends = np.concatenate([changes, [len(lbl)]])
+        for s, e in zip(starts, ends):
+            if lbl[s] >= 0:
+                rows.append((ep, int(s), int(e), int(lbl[s])))
+    return pd.DataFrame(rows, columns=ev.RANGE_COLUMNS), masked_norm, total_norm
+
+
+def run_diagnostics(all_models: dict, annotations: pd.DataFrame, n_resamples: int = ev.N_RESAMPLES) -> dict:
+    """Saved-score exploratory diagnostics: pouring by failure type, post-removed buffer masking,
+    and clean vs. mixed validation object_not_dropped episodes."""
+    ann = annotations[annotations["end_frame"] > annotations["start_frame"]]
+    every_type = ev.SEEN_TYPES + ev.UNSEEN_TYPES
+    out = {
+        "pour_rice_by_type": {},
+        "cross_anomaly_not_dropped_buffer": {},
+        "cross_anomaly_full_buffer": {},
+        "val_not_dropped": {},
+    }
+
+    ct_models = all_models["cross_task"]
+    ct_eps = [e for e in ev.official_ranges("cross_task")["episode_name"].unique() if rd.task_of(e) == "h_pour_rice"]
+    pour_keys = [
+        "joint transformer state",
+        "joint transformer state_action",
+        "video transformer raw",
+        "video transformer raw_diff",
+        "forecast state_action h10",
+        "fusion F2 (joint transformer state + video transformer raw)",
+        "floor",
+    ]
+    pour_pairs = [
+        ("joint transformer state", "video transformer raw"),
+        ("joint transformer state_action", "video transformer raw"),
+        ("joint transformer state", "floor"),
+        ("joint transformer state_action", "floor"),
+        ("video transformer raw", "floor"),
+        ("video transformer raw_diff", "floor"),
+    ]
+    for ftype in ("failed_grasp", "object_drop"):
+        rem = tuple(t for t in every_type if t != ftype)
+        ranges = ev.scoring_ranges(ct_eps, (ftype,), rem)
+        n_fail = int(ranges.loc[ranges["label"] == 1, "episode_name"].nunique())
+        n_norm = int(ranges["episode_name"].nunique() - n_fail)
+        n_pos = int((ranges["end_frame_exclusive"] - ranges["start_frame"])[ranges["label"] == 1].sum())
+        sec = {"failure_episodes": n_fail, "normal_episodes": n_norm, "positive_frames": n_pos, "models": {}, "diffs": {}}
+        for k in pour_keys:
+            sec["models"][k] = as_json(both_levels(ev.auc_interval, ranges, ct_models[k], n_resamples=n_resamples))
+        for a, b in pour_pairs:
+            sec["diffs"][f"{a} minus {b}"] = as_json(
+                both_levels(ev.paired_difference, ranges, ct_models[a], ct_models[b], n_resamples=n_resamples)
+            )
+        out["pour_rice_by_type"][ftype] = sec
+
+    buf_keys = [
+        "joint transformer state",
+        "joint transformer state_action",
+        "video transformer raw",
+        "video transformer raw_diff",
+        "forecast state_action h30",
+        "floor",
+    ]
+    ca_models = all_models["cross_anomaly"]
+    nd_ranges = group_ranges("cross_anomaly", "object_not_dropped")
+    for tag, bef, aft in [("unmasked", 0, 0), ("post_60f", 0, 60), ("post_120f", 0, 120), ("sym_60f", 60, 60)]:
+        r_df, mn, tn = _mask_near_removed(nd_ranges, ann, set(ev.SEEN_TYPES), bef, aft)
+        sec = {"before": bef, "after": aft, "masked_normal_frames": mn, "total_normal_frames": tn, "models": {}}
+        for k in buf_keys:
+            sec["models"][k] = as_json(both_levels(ev.auc_interval, r_df, ca_models[k], n_resamples=n_resamples))
+        out["cross_anomaly_not_dropped_buffer"][tag] = sec
+
+    ca_ranges = ev.official_ranges("cross_anomaly")
+    r_df, mn, tn = _mask_near_removed(ca_ranges, ann, set(ev.SEEN_TYPES), 0, 60)
+    full_sec = {"masked_normal_frames": mn, "total_normal_frames": tn, "unmasked": {}, "post_60f": {}}
+    for k in buf_keys:
+        full_sec["unmasked"][k] = as_json(both_levels(ev.auc_interval, ca_ranges, ca_models[k], n_resamples=n_resamples))
+        full_sec["post_60f"][k] = as_json(both_levels(ev.auc_interval, r_df, ca_models[k], n_resamples=n_resamples))
+    out["cross_anomaly_full_buffer"] = full_sec
+
+    val_eps = rd.load_split("validation")
+    per_seed = {
+        name: [dict(np.load(Path(run) / "val_scores.npz")) for run in runs]
+        for name, (_, runs) in FINALISTS.items()
+        if name in buf_keys
+    }
+    val_models = {name: seed_average(scores) for name, scores in per_seed.items()}
+    val_models["floor"] = time_floor_scores(val_eps)
+    val_ann = ann[ann["episode_name"].isin(val_eps)]
+    ep_types = val_ann.groupby("episode_name")["type"].apply(set)
+    nd_eps = sorted(e for e, ts in ep_types.items() if "object_not_dropped" in ts)
+    clean_nd = [e for e in nd_eps if not (ep_types[e] & set(ev.SEEN_TYPES))]
+    mixed_nd = [e for e in nd_eps if ep_types[e] & set(ev.SEEN_TYPES)]
+    norm_val = [e for e in val_eps if e not in ep_types.index]
+    for tag, subset in [("all_15", nd_eps), ("clean_8", clean_nd), ("mixed_7", mixed_nd)]:
+        r_sub = ev.scoring_ranges(
+            norm_val + subset, ("object_not_dropped",), tuple(t for t in every_type if t != "object_not_dropped")
+        )
+        sec = {"episodes": subset, "n_fail": len(subset), "n_norm": len(norm_val), "models": {}}
+        for k in buf_keys:
+            sec["models"][k] = as_json(both_levels(ev.auc_interval, r_sub, val_models[k], n_resamples=n_resamples))
+        out["val_not_dropped"][tag] = sec
+
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--run-dir", type=Path, default=TEST_RUN)
     parser.add_argument("--out-dir", type=Path, default=Path("runs") / f"{date.today().isoformat()}_test_error_analysis")
+    parser.add_argument("--diagnostics", action="store_true",
+                        help="also compute bootstrapped pouring, buffer-masking, and val clean/mixed diagnostics")
+    parser.add_argument("--resamples", type=int, default=ev.N_RESAMPLES,
+                        help="episode bootstrap draws for --diagnostics")
     args = parser.parse_args()
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -273,6 +407,11 @@ def main() -> None:
     summary["figure_candidates"] = find_figure_candidates(all_models, annotations)
     (args.out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
     print(f"Saved post-test error analysis to {args.out_dir}")
+
+    if args.diagnostics:
+        diag = run_diagnostics(all_models, annotations, n_resamples=args.resamples)
+        (args.out_dir / "diagnostics.json").write_text(json.dumps(diag, indent=2))
+        print(f"Saved diagnostics to {args.out_dir / 'diagnostics.json'}")
 
 
 if __name__ == "__main__":

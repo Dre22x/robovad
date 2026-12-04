@@ -57,8 +57,8 @@ python scripts/check_evaluate.py
 # Train and validation splits (e.g., --device mps on Apple Silicon or --device cuda on GPU)
 python scripts/extract_dinov2.py --splits train validation --device mps
 
-# Test split (extracted on AWS g4dn.xlarge Tesla T4; ~629 episodes)
-python scripts/extract_dinov2.py --splits test --device cuda
+# Test split (extracted on AWS g4dn.xlarge Tesla T4; 629 episodes; must go to its own sealed folder)
+python scripts/extract_dinov2.py --splits test --device cuda --out features/dinov2_vits14_test
 
 # Optional cross-device parity check (re-extracts 10 test + 3 train episodes locally on MPS)
 python scripts/check_feature_device.py
@@ -69,6 +69,7 @@ python scripts/check_feature_device.py
 python scripts/run_baselines.py
 python scripts/train_mlp.py configs/mlp_state.yaml --shift-labels
 python scripts/train_mlp.py configs/mlp_state_action.yaml --shift-labels
+python scripts/probe_video.py --shift-labels --variants raw
 ```
 
 ### 4. Training finalist models (3 seeds: 0, 1, 2)
@@ -107,9 +108,9 @@ python scripts/compare_finalists.py
 python scripts/test_run.py --dry-run
 
 # Score all 12 finalists + references on the 4 official test populations
-python scripts/test_run.py --unseal --score-only
+python scripts/test_run.py --unseal --score-only --run-dir runs/2026-11-29_test_run
 for pop in in_domain cross_anomaly cross_task cross_task+anomaly; do
-  python scripts/test_run.py --unseal --population "$pop"
+  python scripts/test_run.py --unseal --population "$pop" --run-dir runs/2026-11-29_test_run
 done
 ```
 Note: `FINALISTS` in `scripts/test_run.py` maps each finalist to its dated `runs/` checkpoint folder; update those folder paths if retraining on a different date.
@@ -117,9 +118,12 @@ Note: `FINALISTS` in `scripts/test_run.py` maps each finalist to its dated `runs
 ### 7. Post-test breakdowns, error analysis, and report assets
 ```bash
 for pop in cross_anomaly cross_task cross_task+anomaly; do
-  python scripts/test_breakdown.py --population "$pop"
+  python scripts/test_breakdown.py --population "$pop" --out-dir runs/2026-11-29_test_breakdown
 done
-python scripts/test_error_analysis.py
+python scripts/test_error_analysis.py --out-dir runs/2026-12-01_test_error_analysis
+# Optional (~10-20 min single-threaded, n=2000 bootstrap): regenerate diagnostics.json
+# (pouring by failure type, post-removed-failure buffer masking, clean vs. mixed validation check)
+python scripts/test_error_analysis.py --out-dir runs/2026-12-01_test_error_analysis --diagnostics
 
 # Regenerate LaTeX tables (final_report/tables/) and vector PDF figures (final_report/figures/)
 python scripts/make_report_tables.py

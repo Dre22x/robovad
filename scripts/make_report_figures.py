@@ -214,14 +214,14 @@ def make_figure2() -> None:
     annotations = rd.load_annotations()
     annotations = annotations[annotations["end_frame"] > annotations["start_frame"]]
 
-    fig = plt.figure(figsize=(7.6, 3.65))
+    fig = plt.figure(figsize=(7.6, 3.38))
     n_p = len(panels)
     ratios = []
     for i in range(n_p):
         ratios += [2.35, 0.9]
         if i < n_p - 1:
-            ratios.append(1.15)
-    grid = fig.add_gridspec(len(ratios), 1, height_ratios=ratios, hspace=0.14)
+            ratios.append(1.55)
+    grid = fig.add_gridspec(len(ratios), 1, height_ratios=ratios, hspace=0.15)
 
     top_y = 4.4
     gripper_idx = 5
@@ -268,14 +268,16 @@ def make_figure2() -> None:
 
         score_ax.set_ylim(0, top_y)
         score_ax.set_yticks([1, 2, 3, 4], ["10%", "1%", "0.1%", "0.01%"])
-        score_ax.set_ylabel("top % of\nnormal", fontsize=8.2, color=MUTED)
-        score_ax.set_title(f"{ep} (T = {ep_len}) — {subtitle}", loc="left", fontsize=8.1, fontweight="bold", color=TEXT, pad=3)
+        score_ax.tick_params(axis="y", labelsize=6.8)
+        score_ax.set_ylabel("top % of\nnormal", fontsize=7.6, color=MUTED)
+        score_ax.set_title(f"{ep} (T = {ep_len}) — {subtitle}", loc="left", fontsize=8.0, fontweight="bold", color=TEXT, pad=3)
         score_ax.tick_params(labelbottom=False)
 
         proprio = rd.load_proprio(ep)
         grip_ax.plot(proprio["state"][:, gripper_idx], color=MUTED, linewidth=1.15)
         grip_ax.plot(proprio["action"][:, gripper_idx], color=MUTED, linewidth=1.05, linestyle=":")
-        grip_ax.set_ylabel("gripper", fontsize=8.2, color=MUTED)
+        grip_ax.tick_params(labelsize=7.0)
+        grip_ax.set_ylabel("gripper", fontsize=7.6, color=MUTED)
         grip_ax.set_xlim(0, ep_len)
         grip_ax.set_ylim(-5, 68)
         grip_ax.set_yticks([0, 50])

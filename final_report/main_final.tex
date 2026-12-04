@@ -153,7 +153,7 @@ comparison ($^\star$) only if its paired 95\% interval lies $>0.5$ points above 
 failures from one task, so decisions used two training-only proxies: hold out cube stacking (unseen
 task), and train on drops and score failed grasps (unseen type; Appendix Table~\ref{tab:app_proxies}).
 Label-shifted controls on the milestone MLPs and raw video probe (same labeling/window pipeline) fell to
-chance within failure episodes, ruling out leaks. On seen failures a joint MLP and the transformer
+or below chance on failure-episodes micro AUC (39.3--49.8), ruling out leaks. On seen failures a joint MLP and the transformer
 differed by at most $\sim$2 points on validation (saturated) and not significantly on the task proxy,
 while on video the transformer beat a single-frame linear logistic probe~\cite{pedregosa2011scikit} by 12--24 points on the
 task proxy (reflecting temporal context and nonlinearity), so transformers became the supervised finalists; holding 30\,fps joint output scores at 10\,fps explains at
@@ -192,7 +192,7 @@ vs.\ forecaster on cross-anomaly, $+0.9$ n.s.\ on cross-task): equal-weight rank
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.73\linewidth]{figures/scores_over_time.pdf}
+  \includegraphics[width=0.82\linewidth]{figures/scores_over_time.pdf}
   \caption{Score traces on three test episodes ($-\log_{10}$ normal tail fraction, higher = rarer; gripper state solid, cmd dotted, 0 = closed, $\sim$50 = open). \textbf{Top} (\texttt{rings\_on\_peg}): Joint Tr.\ catches both failed grasps. \textbf{Middle} (\texttt{pour\_rice}): catches failed grasp, misses late spill drop. \textbf{Bottom} (\texttt{cross\_anomaly}): spikes on removed drop, flat on \emph{object not dropped}, where Forecaster rises.}
   \label{fig:scores_over_time}
 \end{figure}
@@ -223,7 +223,7 @@ needs calibration on training statistics.
 % Budget: ~10--12 lines total (incl. GitHub link) to stay within the 5-page limit.
 \todo{Synthesize the core conclusions in your own words:
 - Which methods worked best where and why (supervised joints on in-domain and rigid-manipulation cross-task; normal-only joint forecasters far safer than supervised classifiers on unseen failure types and collisions, though still limited vs.\ timing and published flow-SSL).
-- Practical takeaway on benchmark interpretation (check time floor, within-episode AUC, per-task splits, and mixed-episode spillover).
+- Practical takeaway on benchmark interpretation (check time floor, failure-episodes micro AUC, per-task splits, and mixed-episode spillover).
 - Concrete future work (spatial patch-grid or optical-flow representations; learned/gated uncertainty-based fusion across modalities and supervised/normal-only heads; sequence/world-model forecasters with longer context or action-conditioned dynamics; online score calibration).}
 
 Code is available at: \url{https://github.com/Dre22x/robovad}.
