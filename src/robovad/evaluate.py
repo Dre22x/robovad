@@ -113,9 +113,9 @@ def frame_labels(ranges: pd.DataFrame) -> dict[str, np.ndarray]:
 def failure_episode_ranges(ranges: pd.DataFrame) -> pd.DataFrame:
     """Only the episodes of `ranges` that contain a positive frame.
 
-    Micro AUC over these is the within-episode AUC (decision log, Nov 18): with every scored episode
-    holding a failure, a model can't score well by recognizing which episodes or tasks fail, or how
-    long they run; it has to find when the failure happens.
+    Micro AUC over these is failure-episodes micro AUC: all scored frames across failure episodes are
+    pooled together, removing clean normal episodes (score shifts and episode-length differences across
+    failure episodes still enter; this is not a mean of per-episode AUCs).
     """
     has_failure = ranges.groupby("episode_name")["label"].transform("max") == 1
     return ranges[has_failure]

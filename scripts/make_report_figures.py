@@ -22,7 +22,7 @@ OUT_DIR = Path("final_report/figures")
 TEST_DIR = Path("runs/2026-11-29_test_run")
 BREAKDOWN_DIR = Path("runs/2026-11-29_test_breakdown")
 
-# Palette matching milestone/figures/scores_over_time.pdf
+# Color palette for report plots
 ORANGE = "#eb6834"
 BLUE = "#2a78d6"
 GREEN = "#1baf7a"

@@ -94,7 +94,7 @@ REF_KEYS = {k for k, _ in REF_LABELS}
 
 
 def rule1_mark(data: dict, prefix: str, key: str, level: str) -> str:
-    """Rule 1 marker: beats time floor (and matched zero-change for forecasters) in paired 95% bootstrap.
+    """Paired 95% bootstrap marker: beats time floor (and matched zero-change for forecasters).
 
     Returns star if every required paired lower bound > 0.5, dagger if all > 0 (borderline <= 0.5), else empty.
     """

@@ -1,4 +1,4 @@
-"""Post-test error analysis (Rule 6) on the saved test-run scores: worst misses and worst false alarms
+"""Post-test error analysis on the saved test-run scores: worst misses and worst false alarms
 for each finalist family across the four official test populations.
 
 Outputs, in runs/<date>_test_error_analysis/:

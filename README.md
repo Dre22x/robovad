@@ -14,9 +14,6 @@ models never saw.
 | `scripts/` | Entry points you run: training, evaluation, checks | Yes |
 | `configs/` | One YAML file per experiment: the record of what was run | Yes |
 | `runs/` | Outputs per run: metrics, checkpoints, plots | No: regenerated from config + code |
-| `notebooks/` | Looking at data and results; never the source of truth | Yes |
-| `proposal/` | Project proposal (LaTeX) | Source only |
-| `milestone/` | Milestone report (LaTeX) | Source and PDF |
 | `final_report/` | Final report (LaTeX), generated tables and vector figures | Source and PDF |
 | `features/` | Cached frozen DINOv2 ViT-S/14 features (`.npz`) | No: regenerated from `data/` |
 
@@ -26,17 +23,11 @@ models never saw.
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
-pip install -e ".[notebooks]"
-nbstripout --install --attributes .gitattributes
-pip freeze > requirements.lock.txt
+pip install -e .
 python scripts/check_env.py
 ```
 
-`requirements.lock.txt` records the exact versions installed, so results can be reproduced later.
-
-`nbstripout` strips notebook outputs when they are staged, so rendered dataset frames (which the license
-forbids redistributing) never reach git. Its filter lives in `.git/config`, so rerun the install line in
-every fresh clone.
+`requirements.lock.txt` records the exact package versions used for the experiments.
 
 ## Dataset
 
