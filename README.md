@@ -122,5 +122,5 @@ python scripts/make_report_figures.py
 
 # Build the final report PDF (TeX Live)
 cd final_report
-pdflatex main_final.tex && bibtex main_final && pdflatex main_final.tex && pdflatex main_final.tex
+pdflatex main.tex && bibtex main && pdflatex main.tex && pdflatex main.tex
 ```

@@ -1,0 +1,341 @@
+\documentclass{article}
+
+\PassOptionsToPackage{numbers,compress}{natbib}
+\usepackage[final]{neurips_2026}
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{amsmath}        % equations
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+\usepackage{graphicx}       % figures
+% Space-saving layout for the 5-page limit: slightly smaller captions, tighter float gaps.
+\usepackage[font=footnotesize]{caption}
+\captionsetup[table]{position=top,skip=3pt}
+\captionsetup[figure]{skip=3pt}
+\setlength{\textfloatsep}{5pt plus 1.5pt minus 1.5pt}
+
+\newcommand{\pagelimit}{5}
+
+\title{Which Robot Failure Detectors Generalize? \\ Joint Signals, Video, and Fusion on RoboVAD \\[0.4em]
+  \large (Computer Vision)}
+
+\author{%
+  Andre Gonzaga \\
+  \texttt{agonzaga@stanford.edu} \\
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Robots outside the lab encounter tasks and failure types not seen during training, so a failure detector is
+useful only if it generalizes. On RoboVAD~\cite{dura2026robovad}, a real-robot benchmark whose test sets
+hold out tasks, failure types, or both, I compare joint signals with frozen DINOv2 video features, and
+supervised temporal transformers with forecasters trained on normal behavior only, plus two fit-free
+fusions. On the sealed test set, supervised joint transformers reach 96.1--97.2 micro AUC in-domain
+(best published video model: 94.6). Across tasks, the best models reach 74.2--74.3 (published 72.0),
+but joint signals win on one target task and video on the other. On unseen failure types, supervised
+models collapse to 45.8--55.1; normal-only forecasters reach 63.6 (cross-anomaly) and 57.6
+(cross-task+anomaly; published video-flow SSL: 79.6, 67.4), beating supervised joints on cross-anomaly,
+yet none reliably beats a frame-index baseline ($t$: 64.5, 56.0).
+\end{abstract}
+
+\section{Introduction}
+Robots in the real world fail in ways nobody anticipated, so a useful failure detector must catch failure
+types and tasks it never saw in training. RoboVAD~\cite{dura2026robovad} measures this on a real arm,
+with test sets that hold out tasks, failure types, or both. All its published methods use video only, and
+none exceeds 70 micro AUC when both the task and the failure type are new; none uses the robot's joint
+signals, which are recorded with every frame. The input to my models is, for every frame, a causal window
+of either the joint signals (measured positions, optionally with the commanded positions and their gap)
+or frozen DINOv2~\cite{oquab2024dinov2} features of the two camera views. Supervised temporal
+transformers~\cite{vaswani2017attention}, normal-only forecasting MLPs, and rank-average fusions of them
+output a failure score for that frame.
+
+I ask (1)~whether joint signals or frozen video transfer better across tasks and failure types,
+(2)~whether training on normal behavior only generalizes better than training on labeled failures, and
+(3)~whether fit-free fusion combines their strengths. All designs, finalists, and written predictions
+were fixed on validation and training-only proxies before a single test run. Joint signals win in-domain
+and on a new rigid task but lose to video on pouring rice; on unseen failure types, normal-only
+forecasters beat supervised joint models but not the frame-index baseline pooled; fusion helps only
+across tasks (marginally, by aggregating opposite per-task winners).
+
+
+\section{Related Work}
+\textbf{Video anomaly detection.} Open-set video anomaly detection tests on anomaly types unseen in
+training~\cite{acsintoae2022ubnormal}; RoboVAD~\cite{dura2026robovad} brings this to manipulation. Its
+best models use optical flow (FlowJigsaw-Supervised: 94.6 in-domain, 72.0 cross-task; FlowJigsaw-SSL:
+79.6 cross-anomaly, 67.4 cross-task+anomaly); when given RGB instead of optical flow, its best model
+drops to 49.9 in-domain, and no published method uses proprioception. I keep the official protocol and
+compare inputs with the model, window and labels held fixed.
+\textbf{Proprioception and observability.} ProTracer~\cite{dong2026protracer} uses proprioception to
+guide failure diagnosis in manipulation (focused on diagnosis rather than cross-task/cross-type
+transfer against video), and Bedi~\cite{bedi2026silent} studies why ``silent'' failures evade a single
+modality; object not dropped is such a case here.
+\textbf{Failure detection without failure labels.} FAIL-Detect~\cite{xu2025faildetect} avoids failure
+labels via runtime uncertainty without annotated faults, though latent prediction-error
+scores can conflate domain shift with novelty and match chance~\cite{pavuluri2026asleep}. My forecasters are the simplest form of this idea, tested against
+matched no-learning references because forecast error can track motion or time rather than failure.
+
+\section{Dataset}
+RoboVAD~\cite{dura2026robovad} (Zenodo 22754659, CC BY-NC-ND 4.0) has 1,078 teleoperated episodes of
+an SO-ARM101 arm on five tasks: 620,979 frames (5.75\,h) at 30\,fps from two 1080p cameras, frame-aligned
+6-DoF joint states and commands, and 1,570 failure intervals in five categories (annotator
+$\kappa=0.79$; some failures are staged by the operator). In the official splits, training (367
+episodes) has only object drops and failed grasps (129 intervals in 60 episodes, 1.4\% of frames). Only
+7 of the 82 validation episodes carry seen failures; its 15 \emph{object not dropped} intervals give a
+small unseen-type check. The 629 test episodes form four overlapping populations (failure/normal episodes; normal and mixed
+episodes appear in both seen- and unseen-type sets, and all 193 in-domain failure episodes also contain
+unseen failures): in-domain (193/66), cross-anomaly (231/66), cross-task (132/176) and
+cross-task+anomaly (107/176). The
+target tasks (rings on peg, pour rice) and unseen types (collision, placement failure, object not
+dropped) appear only in test, apart from object not dropped in validation.
+
+\textbf{Preprocessing.} Joint inputs are the 6 measured positions (\emph{state}), or these plus the 6
+commands and their difference (\emph{s+c}, 18 channels), standardized with training statistics, in causal windows
+padded at the start with the first frame. I decode both cameras at 10\,fps and resize full frames to
+$224\times392$, uncropped so as not to cut content from unseen tasks. Frozen DINOv2 ViT-S/14
+(self-supervised on natural images; via Hugging Face~\cite{wolf2020transformers}) gives the [CLS] and
+mean patch token per camera (1,536 numbers), optionally with the difference to the previous sample (\emph{raw+diff}, 3,072 numbers). Test features came from an AWS T4 GPU, the others from a Mac; re-extracting 10 test
+episodes on the Mac changed no AUC by more than 0.0055 points (Appendix~\ref{sec:appendix}).
+
+\section{Methods}
+\textbf{Supervised temporal transformer.} Each step of a 2\,s causal window (60 joint frames or 20 video
+samples) is a token, embedded to width 64 with learned positions and passed through 2 pre-norm encoder
+layers (4 heads, feedforward 128, dropout 0.1); the logit $f(x_t)$ is read from the last token, the
+scored frame. Attention is unmasked within the window; the score stays causal per frame because the window ends at
+$t$. Video scores are held until the next sample. The loss weights the rare failure frames by
+$w=N_0/N_1\approx 72$, the ratio of normal to failure training frames:
+{\setlength{\abovedisplayskip}{4pt}\setlength{\belowdisplayskip}{4pt}%
+\begin{equation*}
+\mathcal{L}_{\text{sup}}=-\frac{1}{N}\sum_{i=1}^{N}\Big[w\,y_i\log\sigma\big(f(x_i)\big)+(1-y_i)\log\big(1-\sigma(f(x_i))\big)\Big].
+\end{equation*}}
+I train in PyTorch~\cite{paszke2019pytorch} with Adam~\cite{kingma2015adam} (learning rate $10^{-3}$,
+batch 256, 10 epochs) and 3 seeds.
+
+\textbf{Normal-only forecasters.} An MLP (128 and 64 units, ReLU, dropout 0.2) is trained with MSE on
+the 307 failure-free training episodes only (same Adam, lr $10^{-3}$, batch 256, 10 epochs, 3 seeds;
+normalization fit on normal episodes). The joint forecaster flattens 1\,s (30 frames) of state or s+c to predict standardized measured-state
+change $\Delta s=s_{t+h}-s_t$, $h\in\{10,30\}$ frames ahead (one-step is trivial at 30\,fps). The video
+forecaster projects DINOv2 into 32-D PCA fit on normal samples (standardized before and after) and
+flattens 10-sample windows to predict $h\in\{3,10\}$ samples ahead. From residual
+$e_{t+h}=\Delta s-\widehat{\Delta s}$, $a_{t+h}=\sum_j(e_{t+h,j}/\sigma_j)^2$ scales by normal residual spread $\sigma_j$ at frame $t{+}h$ (first $h$ frames, or $h$ video samples $=3h$ frames, score 0; Appendix~\ref{sec:appendix}).
+
+\textbf{References, seeds and fusion.} The time floor scores frame $t$ by $t$, measuring how much
+``failures happen late'' and episode length explain; zero-change, each forecaster's score with a
+predicted change of 0, measures how much raw motion explains. Each seed's scores are z-standardized
+within the evaluated population and averaged. Two fit-free fusions average per-frame ranks within a
+population: F1 = joint transformer (state) + joint forecaster (s+c, $h{=}30$), a supervised and a
+normal-only head; F2 = joint transformer (state) + video transformer (raw), the two inputs. Both steps
+use no labels, but they are offline (batch) normalizations.
+
+\section{Experiments and Results}
+
+{\renewcommand{\arraystretch}{0.84}\setlength{\aboverulesep}{0.22ex}\setlength{\belowrulesep}{0.25ex}\input{tables/tab_test_main}}
+
+\subsection{Experimental Setup, Proxies, and Tuning}
+\textbf{Evaluation.} The metric is frame-level micro AUC under the official rule, where an episode is scored
+if it is normal or contains a failure of the evaluated types, and other failures are removed and not used. With this approach, I was able to reproduce the four official test splits exactly. I also report \emph{failure-episodes micro AUC}, pooling all scored frames across failure episodes
+(excluding clean normals). Intervals come from an order-independent 2,000-draw stratified episode
+bootstrap~\cite{efron1993bootstrap}, with models compared on the same resamples. A model clears a comparison ($^\star$) only if its paired 95\% interval exceeds every matched reference by $>0.5$ points
+(floor; zero-change for forecasters); clearing 0 within 0.5 is borderline ($^\dagger$).
+
+\textbf{Development, architecture and tuning.} Validation is saturated with joint models near 99 and holds
+failures from one task, so decisions used two training-only proxies: hold out cube stacking (unseen
+task), and train on drops and score failed grasps (unseen type).
+Label-shifted controls on the milestone MLPs and raw video probe with the same labeling/window pipeline scored at
+or below chance on failure-episodes micro AUC (39.3--49.8), ruling out leaks. On seen failures, a joint MLP and the transformer
+differed by at most $\sim$2 points on validation and not significantly on the task proxy.
+The video transformer beat a single-frame linear logistic probe~\cite{pedregosa2011scikit} by 12--24 points on the
+task proxy, so transformers became the supervised finalists; holding 30\,fps joint output scores at 10\,fps explains at
+most 1.9 points. The video transformer was the likeliest to be under-tuned, so
+I searched epochs $\{10,30\}$ $\times$ weight decay $\{0,0.01\}$ (AdamW~\cite{loshchilov2019decoupled})
+$\times$ learning rate $\{10^{-3},3\cdot10^{-4}\}$ on the task proxy with a selection rule fixed in
+advance (24 runs; Appendix Table~\ref{tab:app_tuning}). The default (10, 0, $10^{-3}$) won (85.7 vs.\
+84.0), so step count and weight decay do not explain the gap. Before unsealing on Nov 29,
+I recorded subjective 80\% prediction intervals for all 52 model$\times$population micro AUCs (42/52 hit).
+
+\subsection{Sealed Test-Set Results}
+{\renewcommand{\arraystretch}{0.82}\setlength{\aboverulesep}{0.20ex}\setlength{\belowrulesep}{0.22ex}\input{tables/tab_test_breakdown}}
+\textbf{In-domain.} Supervised joint transformers reach 96.1 (state) and 97.2 (s+c),
+above the published 94.6 and 13.7--16.8 points ahead of the video transformers (paired;
+Table~\ref{tab:test_main}; Appendix Figure~\ref{fig:test_overview}a). Without failure
+labels, joint forecasters reach 72.7--84.3, clearing both the time floor and zero-change.
+
+\textbf{Cross-task.} Joint s+c (74.2 [70.0, 78.3]) and F2 (74.3 [70.9, 77.4]) sit above
+published 72.0, though both CIs overlap it (s+c uses commands; F2 uses offline ranks).
+The proxy's joint-vs.-video gap ($+11.4$ to $+18.5$) shrank sharply: command-free state
+(70.9) and video raw (68.8) tie ($+2.1$ [$-3.2$, $+8.1$]), s+c beats raw+diff
+($+6.2^\star$ [$+0.7$, $+11.9$]), while s+c vs.\ video raw ($+5.5^\dagger$) and F2 vs.\
+state ($+3.4^\dagger$) are borderline. Contrary to proxy predictions, commands helped the
+supervised transformer ($+3.3^\star$) and $h{=}10$ forecaster ($+4.0^\star$).
+
+\textbf{Unseen failure types.} Supervised models drop to 45.8--55.1 (cross-anomaly) and
+47.9--54.1 (cross-task+anomaly). Best forecasters reach 63.6 (s+c $h{=}30$) and 57.6
+(state $h{=}30$), behind FlowJigsaw-SSL (79.6, 67.4). On cross-anomaly, s+c $h{=}30$ beats
+supervised joints ($+12.8^\star$ vs.\ s+c, $+17.8^\star$ vs.\ state) and zero-change
+($+19.6^\star$), yet no model reliably beats the pooled floor on either split (64.5, 56.0). On
+cross-task+anomaly failure-episodes micro AUC, three joint forecasters (led by s+c
+$h{=}10$: 55.7$^\star$ vs.\ floor 47.8) and video $h{=}10$ (53.8$^\star$) clear both
+references; s+c $h{=}30$ is borderline (52.9$^\dagger$).
+
+\textbf{Video forecasters and fusion.} Video forecasters score 51.0--64.1, trailing all
+joint forecasters pooled. F1 never reliably beats both parts ($-2.2^\star$ vs.\
+state in-domain, $-7.8^\star$ vs.\ forecaster on cross-anomaly, $+0.9$ n.s.\ vs.\ state on
+cross-task): equal-weight rank averaging cannot pick the right model.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.72\linewidth]{figures/scores_over_time.pdf}
+  \caption{Score traces on three test episodes ($-\log_{10}$ normal tail fraction, higher = rarer; gripper state solid, cmd dotted, 0 = closed, $\sim$50 = open). \textbf{Top} (\texttt{rings\_on\_peg}): Joint Tr.\ catches both failed grasps. \textbf{Middle} (\texttt{pour\_rice}): catches failed grasp, misses late spill drop. \textbf{Bottom} (\texttt{cross\_anomaly}): spikes on removed drop, flat on \emph{object not dropped}, where Forecaster rises.}
+  \label{fig:scores_over_time}
+\end{figure}
+
+\subsection{Post-Test Exploratory Breakdown and Error Analysis}
+\textbf{The cross-task reversal.} (Post-test, exploratory; reported as pooled /
+fail-ep.) Joint signals dominate rings on peg (84.0--86.6 vs.\ 65.4 for video
+raw; state $-$ video $+18.6^\star$ / $+16.7^\star$), whereas video leads pouring
+(71.5 vs.\ 54.1--55.9; state $-$ video $-15.6^\star$ / $-9.8^\star$; Table~\ref{tab:test_breakdown}a,
+Appendix Figure~\ref{fig:test_overview}b). F2 trails its stronger input on each
+task (79.3 vs.\ 84.0; 68.4 vs.\ 71.5), edging ahead only in aggregate. Within
+pouring ($n{=}19$ grasp, $30$ drop eps; CIs in Appendix~\ref{sec:appendix}),
+joint state transfers on failed grasps---where gripper closure matches training
+(Figure~\ref{fig:scores_over_time})---scoring 71.6 / 67.2 vs.\ video 68.1 / 55.2
+and floor 51.8 / 38.2 (paired state $-$ video $+3.4$ [$-3.0$, $+12.6$] /
+$+12.0^\star$ [$+5.9$, $+19.8$]). On rice-spill drops, joint state falls below
+chance (36.8 / 35.4), while video (78.2 / 72.1) matches the floor (80.2 / 72.3;
+$-2.1$ [$-8.4$, $+4.1$] pooled), so AUC alone cannot separate visual spill/pose
+cues from late-episode timing.
+
+\textbf{Unseen types and mixed-episode spillover.} On \emph{object not dropped}
+(Table~\ref{tab:test_breakdown}b; Figure~\ref{fig:scores_over_time}, bottom),
+supervised joints fall to 13.5--19.4 (7.5--11.2 fail-ep.), versus 75.2 for the
+s+c $h{=}30$ forecaster and 92.6 for the floor. On collisions, 3/4 joint
+forecasters beat both references on cross-anomaly (all except state $h{=}30$:
+58.6 vs.\ 57.5), and all 4 do on cross-task+anomaly. Because 193/231
+cross-anomaly failure episodes also hold unscored seen failures, nearly all
+top-20 supervised false alarms lie $\le 60$ frames from a removed failure
+(20/20 state, s+c, video raw; 19/20 raw+diff), with none in clean normal
+episodes. Masking those 60 post-removed normal frames lifts full cross-anomaly
+by $+2.9$--$3.6$ points for joint transformers, yet barely shifts \emph{object
+not dropped} (14.7--20.9); on the 8 clean validation episodes of that type,
+supervised joints still score 25.5--35.1 (Appendix~\ref{sec:appendix}), as
+holding a cube calmly truly looks normal. On cross-task, joint state's 20 worst
+misses are all drops (17 pouring), while video raw's are all short failed grasps
+on rings (median 9 frames).
+
+\subsection{Limitations}
+Here, ``video'' covers only frozen global DINOv2 summaries, not the fine-tuned
+encoders, patch grids, or optical flow behind RoboVAD's results. The supervised
+vs.\ normal-only comparison also changes architecture and window (2\,s
+transformer vs.\ 1\,s flattened MLP), without tuning model size, horizons, or
+PCA dimension. All 30 cross-anomaly \emph{object not dropped} episodes also
+contain seen failures, and on staged failures s+c cannot separate failure
+mechanics from operator intent. Finally, seed standardization and rank fusion
+run offline; online deployment requires calibrating on training statistics.
+
+\section{Conclusion, Future Work and Code}
+No single method is a clear winner. Joints dominate in-domain (96.1--97.2) and on matching geometry
+(rings, 84.0--86.6; pouring grasps, 71.6), but break on failure types without joint distortion (spills,
+36.8). Frozen global DINOv2 performs better on pouring (71.5), though spill AUC (78.2) cannot separate
+vision from timing (80.2). Supervised classifiers collapse on unseen types (45.8--55.1); for example,
+joints perform poorly on silent \emph{object not dropped} (13.5--19.4, persisting after spillover masking
+and on clean validation). Normal-only joint forecasters avoid collapse (63.6 cross-anomaly, 57.6
+cross-task+anomaly; 3/4 and 4/4 clear collision baselines) without reliably beating the pooled
+frame-index baseline (64.5, 56.0) or flow SSL (79.6, 67.4). Fit-free rank averaging (F1, F2) cannot tell
+which model to trust: F2's aggregate cross-task score (74.3) simply blends opposite per-task winners,
+trailing the better modality on each task individually. For benchmark evaluation, pooled micro AUC should
+be paired with a frame-index baseline, failure-episodes micro AUC, zero-change controls, per-task splits,
+and spillover checks around removed intervals.
+
+Future work should replace 10\,fps global [CLS] + patch-mean pooling with patch-grid tokens, gripper
+crops, higher-rate frames, or optical flow to address median 9-frame ring misses, spills, and the
+FlowJigsaw-SSL gap. Longer-context sequence or action-conditioned normal-only models would resolve the
+2\,s transformer vs.\ 1\,s MLP confound while ablating tracking error (command $-$ state) from raw
+commands. Finally, real-time stopping requires adaptive fusion that weights modalities and supervised
+versus normal-only models by uncertainty or task, calibrated strictly on training statistics rather than
+offline batch normalization.
+
+Code is available at: \url{https://github.com/Dre22x/robovad}.
+
+\label{endofmain}
+\clearpage
+
+\section{Contributions}
+% Does not count toward 5-page limit.
+I am the sole author of this project and bear full responsibility for all
+design decisions, claims, and final deliverables. I formulated the three
+transfer questions, designed the training-only proxies, leak controls, and
+matched baselines, and executed the sealed pre-freeze evaluation protocol with
+written prediction intervals. I ran DINOv2 feature extraction (Apple Silicon and
+AWS T4), multi-seed training and tuning, post-test breakdowns, and error
+analysis, and finalized this report. See Section~\ref{sec:ai} for details on AI tool
+assistance across coding, scripting, outlining, and drafting.
+
+\section{AI Disclosure}
+\label{sec:ai}
+% Does not count toward 5-page limit.
+I used AI tools as assistants throughout the project, within the course policy.
+\textbf{Claude (Anthropic), mostly through Claude Code:} literature research, dataset search, coding, debugging, refactoring, and troubleshooting the AWS setup.
+\textbf{Antigravity (Google; Gemini and Claude models):} code review,
+scripting the LaTeX tables and figures from saved metrics, writing post-test
+error-analysis scripts, and reviewing the final report for
+cohesion and the accuracy of reported numbers. It helped me with drafts for the Related Work, Dataset, Appendix, and Methods sections, which I reviewed and edited. The Abstract, Introduction, Results, Analysis, Conclusions, and Contributions were written by me and reviewed/edited by Gemini.
+
+\section*{References}
+\renewcommand{\bibsection}{}
+\medskip
+{\small
+\bibliographystyle{plainnat}
+\bibliography{references}
+}
+
+\clearpage
+\appendix
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\bottomfraction}{0.95}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.85}
+\setcounter{topnumber}{4}
+\setcounter{totalnumber}{5}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{5pt plus 1pt minus 1pt}
+\setlength{\parskip}{3pt}
+\renewcommand{\thetable}{A\arabic{table}}
+\setcounter{table}{0}
+\renewcommand{\thefigure}{A\arabic{figure}}
+\setcounter{figure}{0}
+\section{Implementation Notes, Overview Figure, and Tuning Grid}
+\label{sec:appendix}
+
+Additional tables (full 95\% CIs, paired differences, proxy splits, full unseen-type breakdowns, and error-analysis tallies) are provided in the repository (\texttt{final\_report/tables/}).
+
+{\footnotesize
+\textbf{Implementation.}
+One zero-length entry among the 1,570 records in \texttt{annotations.json} is ignored, matching the official CSVs. DINOv2 ViT-S/14 extracts frames $0,3,6,\dots$ (\texttt{float16}, 384-D \texttt{[CLS]} + 384-D patch-mean per camera, causal repeat padding; scaling uses $\text{std}+10^{-6}$, seed averaging $\text{std}+10^{-12}$). The transformer uses pre-norm ReLU encoder layers with a final \texttt{LayerNorm(64)}; forecasters flatten 1\,s windows ($180/540/320$ inputs) and score the first $h$ steps as $0$. Parent-population normalizations remain frozen on sub-splits. On validation, the label-shifted raw video probe scored 70.2 [59.7, 79.2] pooled (all 7 seen-failure episodes share one task) and 49.8 fail-ep.\ micro AUC.
+
+\textbf{Cross-device check.}
+Re-extracting 10 test episodes (2/task) on Mac MPS vs.\ AWS T4 across all 12 video checkpoints gave max rel.\ $L_2 = 1.6 \times 10^{-4}$, min cosine and Spearman $> 0.999999$, and max $|\Delta\text{AUC}| = 0.0055$ points.
+
+\textbf{Exploratory diagnostics ($n{=}2{,}000$ bootstrap).}
+\emph{Pouring} (\texttt{cross\_task}): failed grasps (19/52 eps) yield 71.6 [64.2, 79.5] / 67.2 [60.1, 74.9] (state) vs.\ 68.1 [60.5, 74.2] / 55.2 [48.0, 61.5] (video raw); rice-spill drops (30/52 eps) yield 36.8 [30.5, 43.4] / 35.4 [29.0, 41.7] (state) vs.\ 78.2 [70.7, 84.9] / 72.1 [64.7, 79.2] (video raw).
+\emph{Spillover check} (\texttt{cross\_anomaly}, masking $+60$ frames after removed failures): full-split AUC shifts 45.8$\to$48.7 (state), 50.8$\to$54.4 (s+c), 55.1$\to$56.1 (video raw), and 63.6$\to$67.0 (forecaster s+c $h{=}30$; floor 64.5$\to$63.5); \emph{object not dropped} moves 19.4$\to$20.9 (state) and 13.5$\to$14.7 (s+c).
+On validation \emph{object not dropped} (67 normal eps), the 8 clean episodes (no seen failures) score 25.5/20.6 (state), 35.1/20.9 (s+c), 70.9/47.7 (video raw), 78.9/78.5 (forecaster), and 52.1/99.3 (floor), vs.\ 25.5/12.7, 17.6/6.8, 54.3/22.4, 74.2/60.9, and 86.2/85.2 on the 7 mixed episodes.
+}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.84\linewidth]{figures/test_overview.pdf}
+  \caption{Sealed test-set frame-level micro AUC ($\times 100$) with 95\% stratified episode-bootstrap intervals (dotted line: 50, chance). \textbf{(a)}~Four official RoboVAD populations vs.\ time floor (dashed) and published video-flow best (solid)~\cite{dura2026robovad}. \textbf{(b)}~Exploratory \texttt{cross\_task} breakdown: joint signals dominate \texttt{rings\_on\_peg}, video leads on \texttt{pour\_rice}, and Fusion~F2 wins only in aggregate.}
+  \label{fig:test_overview}
+\end{figure}
+
+{\renewcommand{\arraystretch}{0.92}\input{tables/tab_app_tuning}}
+
+\end{document}
