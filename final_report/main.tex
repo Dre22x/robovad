@@ -68,72 +68,75 @@ across tasks (marginally, by aggregating opposite per-task winners).
 
 
 \section{Related Work}
-\textbf{Video anomaly detection.} Open-set video anomaly detection tests on anomaly types unseen in
-training~\cite{acsintoae2022ubnormal}; RoboVAD~\cite{dura2026robovad} brings this to manipulation. Its
-best models use optical flow (FlowJigsaw-Supervised: 94.6 in-domain, 72.0 cross-task; FlowJigsaw-SSL:
-79.6 cross-anomaly, 67.4 cross-task+anomaly); when given RGB instead of optical flow, its best model
-drops to 49.9 in-domain, and no published method uses proprioception. I keep the official protocol and
-compare inputs with the model, window and labels held fixed.
-\textbf{Proprioception and observability.} ProTracer~\cite{dong2026protracer} uses proprioception to
-guide failure diagnosis in manipulation (focused on diagnosis rather than cross-task/cross-type
-transfer against video), and Bedi~\cite{bedi2026silent} studies why ``silent'' failures evade a single
-modality; object not dropped is such a case here.
-\textbf{Failure detection without failure labels.} FAIL-Detect~\cite{xu2025faildetect} avoids failure
-labels via runtime uncertainty without annotated faults, though latent prediction-error
-scores can conflate domain shift with novelty and match chance~\cite{pavuluri2026asleep}. My forecasters are the simplest form of this idea, tested against
-matched no-learning references because forecast error can track motion or time rather than failure.
+\textbf{Video anomaly detection.} Open-set video anomaly detection evaluates on anomaly types unseen during
+training~\cite{acsintoae2022ubnormal}, a setting RoboVAD~\cite{dura2026robovad} brings to manipulation. Its
+top models rely on optical flow (FlowJigsaw-Supervised: 94.6 in-domain, 72.0 cross-task; FlowJigsaw-SSL:
+79.6 cross-anomaly, 67.4 cross-task+anomaly); switching to RGB drops the best model to 49.9 in-domain, and
+no published method uses proprioception. I follow the official protocol and compare input modalities with
+architecture, window, and labels held fixed.
+\textbf{Proprioception and observability.} ProTracer~\cite{dong2026protracer} uses proprioception for
+failure diagnosis in manipulation, rather than testing cross-task or cross-type transfer against video.
+Bedi~\cite{bedi2026silent} examines why ``silent'' failures evade a single modality---\emph{object not
+dropped} is one such case here.
+\textbf{Failure detection without failure labels.} FAIL-Detect~\cite{xu2025faildetect} removes the need for
+annotated faults via runtime uncertainty, though latent prediction-error scores can conflate domain shift
+with novelty and match chance~\cite{pavuluri2026asleep}. My forecasters implement the simplest version of
+this idea, tested against matched no-learning references because forecast error can track motion or elapsed
+time rather than failure.
 
 \section{Dataset}
-RoboVAD~\cite{dura2026robovad} (Zenodo 22754659, CC BY-NC-ND 4.0) has 1,078 teleoperated episodes of
-an SO-ARM101 arm on five tasks: 620,979 frames (5.75\,h) at 30\,fps from two 1080p cameras, frame-aligned
-6-DoF joint states and commands, and 1,570 failure intervals in five categories (annotator
-$\kappa=0.79$; some failures are staged by the operator). In the official splits, training (367
-episodes) has only object drops and failed grasps (129 intervals in 60 episodes, 1.4\% of frames). Only
-7 of the 82 validation episodes carry seen failures; its 15 \emph{object not dropped} intervals give a
-small unseen-type check. The 629 test episodes form four overlapping populations (failure/normal episodes; normal and mixed
-episodes appear in both seen- and unseen-type sets, and all 193 in-domain failure episodes also contain
-unseen failures): in-domain (193/66), cross-anomaly (231/66), cross-task (132/176) and
-cross-task+anomaly (107/176). The
-target tasks (rings on peg, pour rice) and unseen types (collision, placement failure, object not
-dropped) appear only in test, apart from object not dropped in validation.
+RoboVAD~\cite{dura2026robovad} (Zenodo 22754659, CC BY-NC-ND 4.0) contains 1,078 teleoperated episodes of
+an SO-ARM101 arm across five tasks: 620,979 frames (5.75\,h) at 30\,fps from two 1080p cameras,
+frame-aligned 6-DoF joint states and commands, and 1,570 failure intervals across five categories (annotator
+$\kappa=0.79$; some failures are operator-staged). Under the official splits, training (367 episodes) includes
+only object drops and failed grasps (129 intervals in 60 episodes; 1.4\% of frames). Only 7 of 82 validation
+episodes contain seen failures, while 15 \emph{object not dropped} intervals provide a small unseen-type
+check. The 629 test episodes form four overlapping populations (failure/normal counts): in-domain (193/66),
+cross-anomaly (231/66), cross-task (132/176), and cross-task+anomaly (107/176). Normal and mixed episodes
+appear in both seen- and unseen-type sets, and all 193 in-domain failure episodes also hold unseen failures.
+Apart from \emph{object not dropped} in validation, target tasks (rings on peg, pour rice) and unseen types
+(collision, placement failure, \emph{object not dropped}) appear only in test.
 
-\textbf{Preprocessing.} Joint inputs are the 6 measured positions (\emph{state}), or these plus the 6
-commands and their difference (\emph{s+c}, 18 channels), standardized with training statistics, in causal windows
-padded at the start with the first frame. I decode both cameras at 10\,fps and resize full frames to
-$224\times392$, uncropped so as not to cut content from unseen tasks. Frozen DINOv2 ViT-S/14
-(self-supervised on natural images; via Hugging Face~\cite{wolf2020transformers}) gives the [CLS] and
-mean patch token per camera (1,536 numbers), optionally with the difference to the previous sample (\emph{raw+diff}, 3,072 numbers). Test features came from an AWS T4 GPU, the others from a Mac; re-extracting 10 test
-episodes on the Mac changed no AUC by more than 0.0055 points (Appendix~\ref{sec:appendix}).
+\textbf{Preprocessing.} Joint inputs comprise the 6 measured positions (\emph{state}), or those plus the 6
+commands and their difference (\emph{s+c}, 18 channels), standardized with training statistics into causal
+windows start-padded with the first frame. I decode both cameras at 10\,fps and resize full frames to
+$224\times392$ uncropped, so unseen-task content is not cut off. Frozen DINOv2 ViT-S/14 (self-supervised on
+natural images; via Hugging Face~\cite{wolf2020transformers}) yields the [CLS] and mean patch token across
+both cameras (1,536-D), optionally with the difference from the previous sample (\emph{raw+diff}, 3,072-D). Test
+features were extracted on an AWS T4 GPU and train/validation on an Apple Silicon Mac; re-extracting 10 test
+episodes on Mac shifted no AUC by more than 0.0055 points (Appendix~\ref{sec:appendix}).
 
 \section{Methods}
 \textbf{Supervised temporal transformer.} Each step of a 2\,s causal window (60 joint frames or 20 video
-samples) is a token, embedded to width 64 with learned positions and passed through 2 pre-norm encoder
-layers (4 heads, feedforward 128, dropout 0.1); the logit $f(x_t)$ is read from the last token, the
-scored frame. Attention is unmasked within the window; the score stays causal per frame because the window ends at
-$t$. Video scores are held until the next sample. The loss weights the rare failure frames by
-$w=N_0/N_1\approx 72$, the ratio of normal to failure training frames:
+samples) forms a token, embedded to width 64 with learned positions and passed through 2 pre-norm encoder
+layers (4 heads, feedforward 128, dropout 0.1). The logit $f(x_t)$ is read from the last token (scored frame
+$t$); attention is unmasked within the window, keeping scores causal because the window ends at $t$. Each
+10\,fps video score is held until the next sample. The loss upweights rare failure frames by
+$w=N_0/N_1\approx 72$ (the normal-to-failure training frame ratio):
 {\setlength{\abovedisplayskip}{4pt}\setlength{\belowdisplayskip}{4pt}%
 \begin{equation*}
 \mathcal{L}_{\text{sup}}=-\frac{1}{N}\sum_{i=1}^{N}\Big[w\,y_i\log\sigma\big(f(x_i)\big)+(1-y_i)\log\big(1-\sigma(f(x_i))\big)\Big].
 \end{equation*}}
-I train in PyTorch~\cite{paszke2019pytorch} with Adam~\cite{kingma2015adam} (learning rate $10^{-3}$,
-batch 256, 10 epochs) and 3 seeds.
+I train in PyTorch~\cite{paszke2019pytorch} with Adam~\cite{kingma2015adam} (lr $10^{-3}$, batch size 256,
+10 epochs, 3 seeds).
 
-\textbf{Normal-only forecasters.} An MLP (128 and 64 units, ReLU, dropout 0.2) is trained with MSE on
-the 307 failure-free training episodes only (same Adam, lr $10^{-3}$, batch 256, 10 epochs, 3 seeds;
-normalization fit on normal episodes). The joint forecaster flattens 1\,s (30 frames) of state or s+c to predict standardized measured-state
-change $\Delta s=s_{t+h}-s_t$, $h\in\{10,30\}$ frames ahead (one-step is trivial at 30\,fps). The video
-forecaster projects DINOv2 into 32-D PCA fit on normal samples (standardized before and after) and
-flattens 10-sample windows to predict $h\in\{3,10\}$ samples ahead. From residual
-$e_{t+h}=\Delta s-\widehat{\Delta s}$, $a_{t+h}=\sum_j(e_{t+h,j}/\sigma_j)^2$ scales by normal residual spread $\sigma_j$ at frame $t{+}h$ (first $h$ frames, or $h$ video samples $=3h$ frames, score 0; Appendix~\ref{sec:appendix}).
+\textbf{Normal-only forecasters.} An MLP (128 and 64 units, ReLU, dropout 0.2) is trained with MSE solely on
+the 307 failure-free training episodes (same Adam setup; normalization fit on normal episodes). The joint
+forecaster flattens a 1\,s window (30 frames) of state or s+c to predict standardized measured-state change
+$\Delta s=s_{t+h}-s_t$ for $h\in\{10,30\}$ frames ahead (one-step is trivial at 30\,fps). The video
+forecaster projects DINOv2 via 32-D PCA fit on normal samples (standardized before and after) and flattens
+10-sample windows to predict $h\in\{3,10\}$ samples ahead. From residual $e_{t+h}=\Delta s-\widehat{\Delta s}$,
+$a_{t+h}=\sum_j(e_{t+h,j}/\sigma_j)^2$ scales by normal residual spread $\sigma_j$ at frame $t{+}h$
+(analogously in PCA space; first $h$ frames, or $h$ video samples $=3h$ frames, score 0;
+Appendix~\ref{sec:appendix}).
 
-\textbf{References, seeds and fusion.} The time floor scores frame $t$ by $t$, measuring how much
-``failures happen late'' and episode length explain; zero-change, each forecaster's score with a
-predicted change of 0, measures how much raw motion explains. Each seed's scores are z-standardized
-within the evaluated population and averaged. Two fit-free fusions average per-frame ranks within a
-population: F1 = joint transformer (state) + joint forecaster (s+c, $h{=}30$), a supervised and a
-normal-only head; F2 = joint transformer (state) + video transformer (raw), the two inputs. Both steps
-use no labels, but they are offline (batch) normalizations.
+\textbf{References, seeds, and fusion.} The time floor scores frame $t$ by $t$, capturing late-failure timing
+and episode length. Zero-change evaluates each forecaster with a predicted change of 0, isolating raw motion.
+Per-seed scores are z-standardized within the evaluated population and averaged. Two fit-free fusions average
+per-frame ranks within a population: F1 pairs the joint transformer (state) with the joint forecaster (s+c,
+$h{=}30$), combining supervised and normal-only models; F2 pairs the joint transformer (state) with the video
+transformer (raw), combining modalities. Both normalization steps are label-free but operate offline over the
+evaluation batch.
 
 \section{Experiments and Results}
 
